@@ -183,3 +183,33 @@ def test_dribble_space_score_near_touchline():
     score = calculate_dribble_space_score(carrier_pos, opponent_positions, pitch_bounds)
     # Proximity to the boundary caps the maximum possible cell area, yielding a moderate/lower score
     assert 0.1 <= score <= 0.6
+
+def test_dribble_space_score_no_opponents():
+    carrier_pos = np.array([30.0, 2.0])
+    opponent_positions = np.empty((0, 2))
+    score = calculate_dribble_space_score(carrier_pos, opponent_positions, pitch_bounds=(10.0, 10.0))
+    assert np.isclose(score, 100.0 / 150.0)
+
+def test_dribble_space_score_single_opponent_exact_area():
+    # Bisector between (5, 5) and (7, 5) is x = 6 -> cell area = 6 * 10 = 60 m^2
+    carrier_pos = np.array([5.0, 5.0])
+    opponent_positions = np.array([[7.0, 5.0]])
+    score = calculate_dribble_space_score(carrier_pos, opponent_positions, pitch_bounds=(10.0, 10.0))
+    assert np.isclose(score, 60.0 / 150.0)
+
+def test_dribble_space_score_collinear_opponents():
+    # Bisectors at x = 2 and x = 7 -> cell area = 5 * 10 = 50 m^2
+    carrier_pos = np.array([5.0, 5.0])
+    opponent_positions = np.array([
+        [9.0, 5.0],
+        [-1.0, 5.0],
+        [15.0, 5.0]
+    ])
+    score = calculate_dribble_space_score(carrier_pos, opponent_positions, pitch_bounds=(10.0, 10.0))
+    assert np.isclose(score, 50.0 / 150.0)
+
+def test_dribble_space_score_overlapping_opponent():
+    carrier_pos = np.array([50.0, 34.0])
+    opponent_positions = np.array([[50.0, 34.0]])
+    score = calculate_dribble_space_score(carrier_pos, opponent_positions, pitch_bounds=(105.0, 68.0))
+    assert score == 0.0

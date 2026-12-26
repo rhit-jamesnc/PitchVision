@@ -1,5 +1,4 @@
 import numpy as np
-from scipy.spatial import Voronoi
 
 def calculate_pass_difficulty(pass_distance, nearest_defender_distance):
     pressure_factor = max(0.0, 1.0 - (nearest_defender_distance / 5.0))
@@ -86,47 +85,68 @@ def calculate_dribble_space_score(carrier_pos, opponent_positions, pitch_bounds=
     Calculates a normalized score (0.0 to 1.0) representing whether a ball carrier 
     should hold/dribble based on their controlled Voronoi cell area relative to max expected area.
     """
-    carrier_pos = np.asarray(carrier_pos, dtype=float)
+    carrier_pos = np.asarray(carrier_pos, dtype=float).reshape(2)
     opponent_positions = np.asarray(opponent_positions, dtype=float)
+    opponents = opponent_positions.reshape(-1, 2) if opponent_positions.size > 0 else np.empty((0, 2), dtype=float)
 
-    # Add bounding box mirror points to clip infinite Voronoi regions cleanly
     length, width = pitch_bounds
-    
-    # Combine carrier and opponents to compute Voronoi diagram of all players
-    all_points = np.vstack([carrier_pos, opponent_positions]) if opponent_positions.size > 0 else carrier_pos.reshape(1, 2)
+    if length <= 0.0 or width <= 0.0:
+        return 0.0
 
-    bounding_box = np.array([
+    # Start with the full pitch rectangle (CCW order) and clip it against the
+    # perpendicular bisector half-plane of each opponent: (x - mid) · normal <= 0.
+    # This yields the exact Voronoi cell of the carrier intersected with the pitch.
+    polygon = np.array([
         [0.0, 0.0],
         [length, 0.0],
-        [0.0, width],
         [length, width],
-        [0.0, width / 2.0],
-        [length, width / 2.0],
-        [length / 2.0, 0.0],
-        [length / 2.0, width]
-    ])
-    all_points = np.vstack([all_points, bounding_box])
+        [0.0, width],
+    ], dtype=float)
 
-    vor = Voronoi(all_points)
-    
-    # Find the region corresponding to the carrier (index 0)
-    region_idx = vor.point_region[0]
-    region_vertices = vor.regions[region_idx]
-        
-    if len(region_vertices) == 0 or -1 in region_vertices:
-        cell_area = 0.0
-    else:
-        polygon = vor.vertices[region_vertices]
-        # Clip polygon to pitch dimensions [0, length] x [0, width]
-        clipped_x = np.clip(polygon[:, 0], 0, length)
-        clipped_y = np.clip(polygon[:, 1], 0, width)
-        clipped_polygon = np.column_stack([clipped_x, clipped_y])
-        cell_area = _polygon_area(clipped_polygon)
-        
+    for opponent in opponents:
+        diff = opponent - carrier_pos
+        dist = float(np.linalg.norm(diff))
+        if dist == 0.0:
+            return 0.0
+        normal = diff / dist
+        midpoint = 0.5 * (carrier_pos + opponent)
+        polygon = _clip_polygon_half_plane(polygon, midpoint, normal)
+        if len(polygon) < 3:
+            break
+
+    cell_area = _polygon_area(polygon) if len(polygon) >= 3 else 0.0
+
     # Normalize score: Assume a great open dribbling space cell is ~150 sq meters max
     max_expected_area = 150.0
     score = min(1.0, max(0.0, cell_area / max_expected_area))
     return float(score)
+
+def _clip_polygon_half_plane(polygon, point, normal, eps=1e-12):
+    """Clips a convex 2D polygon to the half-plane (x - point) · normal <= 0."""
+    if len(polygon) == 0:
+        return polygon
+
+    clipped = []
+    n = len(polygon)
+    for i in range(n):
+        a = polygon[i]
+        b = polygon[(i + 1) % n]
+        da = float(np.dot(a - point, normal))
+        db = float(np.dot(b - point, normal))
+        a_inside = da <= eps
+        b_inside = db <= eps
+
+        if a_inside and b_inside:
+            clipped.append(b)
+        elif a_inside and not b_inside:
+            t = min(1.0, max(0.0, da / (da - db)))
+            clipped.append(a + t * (b - a))
+        elif not a_inside and b_inside:
+            t = min(1.0, max(0.0, da / (da - db)))
+            clipped.append(a + t * (b - a))
+            clipped.append(b)
+
+    return np.array(clipped, dtype=float) if clipped else np.empty((0, 2), dtype=float)
 
 def _polygon_area(polygon):
     """Calculates the area of a 2D polygon using the Shoelace formula."""
