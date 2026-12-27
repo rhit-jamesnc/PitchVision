@@ -25,14 +25,482 @@ const PAGE_TITLES = {
   '/insights': 'PitchVision | Insights',
 };
 
+const MATCHES_STORAGE_KEY = 'pitchvision.matches';
+
 function normalizePath(rawPath) {
   if (!rawPath || rawPath === '/') return '/';
   return rawPath.replace(/\/+$/, '') || '/';
 }
 
+function parseMatchDetailsPath(path) {
+  const route = path.match(/^\/matches\/([^/]+)(?:\/(footage))?$/);
+  return route ? { id: route[1], view: route[2] ?? 'analytics' } : null;
+}
+
+function getLocalDateValue() {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = `${now.getMonth() + 1}`.padStart(2, '0');
+  const day = `${now.getDate()}`.padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function formatMatchDateTime(dateTime) {
+  const [date, time] = dateTime.split('T');
+  const parsedDate = new Date(`${date}T00:00:00`);
+  if (Number.isNaN(parsedDate.getTime())) return dateTime;
+
+  const formattedDate = parsedDate.toLocaleDateString();
+  if (!time) return formattedDate;
+
+  const parsedTime = new Date(`${date}T${time}`);
+  if (Number.isNaN(parsedTime.getTime())) return formattedDate;
+
+  return `${formattedDate} at ${parsedTime.toLocaleTimeString([], {
+    hour: 'numeric',
+    minute: '2-digit',
+  })}`;
+}
+
+function MatchForm({ initialMatch, onCancel, onSave }) {
+  const [opponent, setOpponent] = useState(() => initialMatch?.opponent ?? '');
+  const [teamScore, setTeamScore] = useState(() => String(initialMatch?.teamScore ?? ''));
+  const [opponentScore, setOpponentScore] = useState(() => String(initialMatch?.opponentScore ?? ''));
+  const [date, setDate] = useState(() => (
+    initialMatch ? initialMatch.dateTime.split('T')[0] : getLocalDateValue()
+  ));
+  const [time, setTime] = useState(() => initialMatch?.dateTime.split('T')[1] ?? '');
+  const [competition, setCompetition] = useState(() => initialMatch?.competition ?? '');
+  const [location, setLocation] = useState(() => initialMatch?.location ?? '');
+  const [teamColor, setTeamColor] = useState(() => initialMatch?.teamColor ?? '#b80000');
+  const [opponentColor, setOpponentColor] = useState(() => initialMatch?.opponentColor ?? '#1d4ed8');
+  const [touched, setTouched] = useState({});
+  const [submitted, setSubmitted] = useState(false);
+  const [saveError, setSaveError] = useState('');
+
+  const errors = {};
+  if (!opponent.trim()) errors.opponent = 'Opponent is required.';
+  if (!teamScore.trim()) {
+    errors.teamScore = 'Your score is required.';
+  } else if (!Number.isInteger(Number(teamScore)) || Number(teamScore) < 0) {
+    errors.teamScore = 'Enter a valid score.';
+  }
+  if (!opponentScore.trim()) {
+    errors.opponentScore = 'Opponent score is required.';
+  } else if (!Number.isInteger(Number(opponentScore)) || Number(opponentScore) < 0) {
+    errors.opponentScore = 'Enter a valid score.';
+  }
+  if (!location) errors.location = 'Location is required.';
+  if (time && !date) errors.date = 'Date is required when a time is entered.';
+
+  const showError = (field) => (submitted || touched[field]) && errors[field];
+  const markTouched = (field) => () => {
+    setTouched((previous) => ({ ...previous, [field]: true }));
+  };
+
+  const handleSubmit = (event) => {
+    event.preventDefault();
+    setSubmitted(true);
+    if (Object.keys(errors).length > 0) return;
+
+    const saved = onSave({
+      id: initialMatch?.id ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      opponent: opponent.trim(),
+      teamScore: Number(teamScore),
+      opponentScore: Number(opponentScore),
+      dateTime: date ? `${date}${time ? `T${time}` : ''}` : '',
+      competition: competition.trim(),
+      location,
+      teamColor,
+      opponentColor,
+    });
+    if (!saved) setSaveError('The match could not be saved. Please try again.');
+  };
+
+  return (
+    <section className="match-form-card" aria-labelledby="match-form-title">
+      <div className="match-form-heading">
+        <div>
+          <h2 id="match-form-title">{initialMatch ? 'Edit Match Details' : 'New Match'}</h2>
+          <p>Save the match details now. You can add footage later.</p>
+        </div>
+      </div>
+      <form className="match-form" onSubmit={handleSubmit} noValidate>
+        <div className="field-group">
+          <label className="field-label" htmlFor="match-opponent">Opponent <span aria-hidden="true">*</span></label>
+          <input
+            id="match-opponent"
+            className={`text-input ${showError('opponent') ? 'has-error' : ''}`}
+            type="text"
+            value={opponent}
+            onChange={(event) => setOpponent(event.target.value)}
+            onBlur={markTouched('opponent')}
+            placeholder="e.g. Riverside FC"
+            maxLength={100}
+            required
+            aria-invalid={Boolean(showError('opponent'))}
+            aria-describedby={showError('opponent') ? 'match-opponent-error' : undefined}
+          />
+          {showError('opponent') && <span className="field-error" id="match-opponent-error">{errors.opponent}</span>}
+        </div>
+        <section className="match-form-section" aria-labelledby="match-details-title">
+          <h3 className="match-form-section-title" id="match-details-title">Match Details</h3>
+          <div className="match-detail-highlights">
+            <div className="match-form-subsection">
+              <h4 className="match-form-subsection-title">Final Score</h4>
+              <div className="field-row">
+                <div className="field-group">
+                  <label className="field-label" htmlFor="match-team-score">Your score <span aria-hidden="true">*</span></label>
+                  <input
+                    id="match-team-score"
+                    className={`text-input ${showError('teamScore') ? 'has-error' : ''}`}
+                    type="number"
+                    min="0"
+                    step="1"
+                    value={teamScore}
+                    onChange={(event) => setTeamScore(event.target.value)}
+                    onBlur={markTouched('teamScore')}
+                    required
+                    aria-invalid={Boolean(showError('teamScore'))}
+                    aria-describedby={showError('teamScore') ? 'match-team-score-error' : undefined}
+                  />
+                  {showError('teamScore') && <span className="field-error" id="match-team-score-error">{errors.teamScore}</span>}
+                </div>
+                <div className="field-group">
+                  <label className="field-label" htmlFor="match-opponent-score">Opponent score <span aria-hidden="true">*</span></label>
+                  <input
+                    id="match-opponent-score"
+                    className={`text-input ${showError('opponentScore') ? 'has-error' : ''}`}
+                    type="number"
+                    min="0"
+                    step="1"
+                    value={opponentScore}
+                    onChange={(event) => setOpponentScore(event.target.value)}
+                    onBlur={markTouched('opponentScore')}
+                    required
+                    aria-invalid={Boolean(showError('opponentScore'))}
+                    aria-describedby={showError('opponentScore') ? 'match-opponent-score-error' : undefined}
+                  />
+                  {showError('opponentScore') && <span className="field-error" id="match-opponent-score-error">{errors.opponentScore}</span>}
+                </div>
+              </div>
+            </div>
+            <div className="match-form-subsection">
+              <h4 className="match-form-subsection-title">Jersey Colors</h4>
+              <div className="field-row">
+                <div className="field-group">
+                  <label className="field-label" htmlFor="match-team-color">Your team</label>
+                  <div className="color-input-row">
+                    <input
+                      id="match-team-color"
+                      className="color-input"
+                      type="color"
+                      value={teamColor}
+                      onChange={(event) => setTeamColor(event.target.value)}
+                      required
+                    />
+                    <span className="color-value">{teamColor.toUpperCase()}</span>
+                  </div>
+                </div>
+                <div className="field-group">
+                  <label className="field-label" htmlFor="match-opponent-color">Opponent</label>
+                  <div className="color-input-row">
+                    <input
+                      id="match-opponent-color"
+                      className="color-input"
+                      type="color"
+                      value={opponentColor}
+                      onChange={(event) => setOpponentColor(event.target.value)}
+                      required
+                    />
+                    <span className="color-value">{opponentColor.toUpperCase()}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div className="field-row">
+            <div className="field-group">
+              <label className="field-label" htmlFor="match-location">Location <span aria-hidden="true">*</span></label>
+              <select
+                id="match-location"
+                className={`text-input ${showError('location') ? 'has-error' : ''}`}
+                value={location}
+                onChange={(event) => setLocation(event.target.value)}
+                onBlur={markTouched('location')}
+                required
+                aria-invalid={Boolean(showError('location'))}
+                aria-describedby={showError('location') ? 'match-location-error' : undefined}
+              >
+                <option value="" disabled>Select home or away</option>
+                <option value="home">Home</option>
+                <option value="away">Away</option>
+              </select>
+              {showError('location') && <span className="field-error" id="match-location-error">{errors.location}</span>}
+            </div>
+            <div className="field-group">
+              <label className="field-label" htmlFor="match-competition">Competition <span className="field-optional">(optional)</span></label>
+              <input
+                id="match-competition"
+                className="text-input"
+                type="text"
+                value={competition}
+                onChange={(event) => setCompetition(event.target.value)}
+                placeholder="e.g. League"
+                maxLength={100}
+              />
+            </div>
+          </div>
+          <div className="field-row">
+            <div className="field-group">
+              <label className="field-label" htmlFor="match-date">Date <span className="field-optional">(optional)</span></label>
+              <input
+                id="match-date"
+                className={`text-input ${showError('date') ? 'has-error' : ''}`}
+                type="date"
+                value={date}
+                onChange={(event) => setDate(event.target.value)}
+                onBlur={markTouched('date')}
+                aria-invalid={Boolean(showError('date'))}
+                aria-describedby={showError('date') ? 'match-date-error' : undefined}
+              />
+              {showError('date') && <span className="field-error" id="match-date-error">{errors.date}</span>}
+            </div>
+            <div className="field-group">
+              <label className="field-label" htmlFor="match-time">Time <span className="field-optional">(optional)</span></label>
+              <input
+                id="match-time"
+                className="text-input"
+                type="time"
+                value={time}
+                onChange={(event) => setTime(event.target.value)}
+              />
+            </div>
+          </div>
+        </section>
+        {saveError && <p className="field-error" role="alert">{saveError}</p>}
+        <div className="match-form-actions">
+          <button type="button" className="btn btn-secondary" onClick={onCancel}>Cancel</button>
+          <button type="submit" className="btn btn-primary">
+            {initialMatch ? 'Save Changes' : 'Create Match'}
+          </button>
+        </div>
+      </form>
+    </section>
+  );
+}
+
+function MatchList({ matches, onAnalyze, onEdit }) {
+  return (
+    <section className="match-list" aria-label="Your matches">
+      {matches.map((match) => (
+        <article className="match-card" key={match.id}>
+          <div>
+            <h2>{match.opponent}</h2>
+            <p className="match-meta">
+              {match.dateTime
+                ? formatMatchDateTime(match.dateTime)
+                : 'Date and time not set'}
+              {match.competition && ` · ${match.competition}`}
+              {` · ${match.location === 'away' ? 'Away' : 'Home'}`}
+            </p>
+            <div className="match-colors" aria-label="Team primary colors">
+              <span className="match-color">
+                <span className="color-dot" style={{ backgroundColor: match.teamColor }} />
+                Your team
+              </span>
+              <span className="match-color">
+                <span className="color-dot" style={{ backgroundColor: match.opponentColor }} />
+                {match.opponent}
+              </span>
+            </div>
+          </div>
+          <div className="match-card-actions">
+            <div className="match-score" aria-label={`Final score: ${match.teamScore} to ${match.opponentScore}`}>
+              <span>{match.teamScore}</span>
+              <span className="score-separator">-</span>
+              <span>{match.opponentScore}</span>
+            </div>
+            {onAnalyze && (
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                aria-label={`Analyze ${match.opponent} match`}
+                onClick={() => onAnalyze(match)}
+              >
+                Analyze
+              </button>
+            )}
+            {onEdit && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                aria-label={`Edit ${match.opponent} match details`}
+                onClick={() => onEdit(match)}
+              >
+                Edit
+              </button>
+            )}
+          </div>
+        </article>
+      ))}
+    </section>
+  );
+}
+
+function MatchDetailPage({
+  match,
+  view,
+  editing,
+  onBack,
+  onViewFootage,
+  onBackToAnalysis,
+  onEdit,
+  onCancelEdit,
+  onSave,
+}) {
+  const isFootagePage = view === 'footage';
+
+  return (
+    <>
+      <nav className="match-breadcrumb" aria-label="Breadcrumb">
+        <button type="button" onClick={onBack}>Matches</button>
+        <span aria-hidden="true">/</span>
+        {isFootagePage ? (
+          <>
+            <button type="button" onClick={onBackToAnalysis}>{match.opponent}</button>
+            <span aria-hidden="true">/</span>
+            <span aria-current="page">Game Footage</span>
+          </>
+        ) : (
+          <span aria-current="page">{match.opponent}</span>
+        )}
+      </nav>
+
+      {isFootagePage ? (
+        <>
+          <section className="page-header">
+            <div>
+              <h1>Game Footage</h1>
+              <p className="subtitle">View footage for {match.opponent}.</p>
+            </div>
+          </section>
+          <section className="match-resource-card footage-page-card" aria-label="Game footage">
+            <div className="footage-placeholder">
+              <h2>No Footage Yet</h2>
+              <p>Footage for this match will appear here when upload is available.</p>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled
+                title="Footage upload is coming soon"
+              >
+                Add Footage
+              </button>
+            </div>
+          </section>
+        </>
+      ) : (
+        <>
+          <section className="page-header">
+            <div>
+              <h1 className="match-detail-title">{match.opponent}</h1>
+              <p className="subtitle">Match details and game analytics.</p>
+            </div>
+            {!editing && (
+              <div className="match-detail-actions">
+                <button type="button" className="btn btn-secondary" onClick={onEdit}>
+                  Edit Match Details
+                </button>
+                <button type="button" className="btn btn-primary" onClick={onViewFootage}>
+                  View Footage
+                </button>
+              </div>
+            )}
+          </section>
+
+          {editing && (
+            <MatchForm
+              key={match.id}
+              initialMatch={match}
+              onCancel={onCancelEdit}
+              onSave={onSave}
+            />
+          )}
+
+          <section className="match-detail-overview" aria-label="Match details">
+            <div className="match-detail-result">
+              <span className="summary-label">Final Score</span>
+              <div className="match-score" aria-label={`Final score: ${match.teamScore} to ${match.opponentScore}`}>
+                <span>{match.teamScore}</span>
+                <span className="score-separator">-</span>
+                <span>{match.opponentScore}</span>
+              </div>
+            </div>
+            <dl className="match-detail-facts">
+              <div>
+                <dt>Location</dt>
+                <dd>{match.location === 'away' ? 'Away' : 'Home'}</dd>
+              </div>
+              <div>
+                <dt>Date and Time</dt>
+                <dd>{match.dateTime ? formatMatchDateTime(match.dateTime) : 'Not set'}</dd>
+              </div>
+              <div>
+                <dt>Competition</dt>
+                <dd>{match.competition || 'Not set'}</dd>
+              </div>
+            </dl>
+            <div className="match-colors" aria-label="Jersey colors">
+              <span className="match-color">
+                <span className="color-dot" style={{ backgroundColor: match.teamColor }} />
+                Your team
+              </span>
+              <span className="match-color">
+                <span className="color-dot" style={{ backgroundColor: match.opponentColor }} />
+                {match.opponent}
+              </span>
+            </div>
+          </section>
+
+          {!editing && (
+            <section className="match-resource-card match-analytics-card" aria-labelledby="game-analytics-title">
+              <div className="section-heading-row">
+                <h2 id="game-analytics-title">Game Analytics</h2>
+              </div>
+              <div className="analytics-metrics-grid">
+                <article className="analytics-metric-card">
+                  <span className="analytics-metric-label">Expected Goals (xG)</span>
+                  <strong>0.00</strong>
+                </article>
+                <article className="analytics-metric-card">
+                  <span className="analytics-metric-label">Expected Pass Completion (xPC)</span>
+                  <strong>0%</strong>
+                </article>
+                <article className="analytics-metric-card">
+                  <span className="analytics-metric-label">Decision Quality Score (DQS)</span>
+                  <strong>0</strong>
+                </article>
+              </div>
+              <p className="analytics-footnote">
+                Analytics will populate after this match's footage is analyzed.
+              </p>
+            </section>
+          )}
+        </>
+      )}
+    </>
+  );
+}
+
 export default function App() {
   const [path, setPath] = useState(() => normalizePath(window.location.pathname));
   const [user, setUser] = useState(null);
+  const [matches, setMatches] = useState([]);
+  const [matchesLoaded, setMatchesLoaded] = useState(false);
+  const [matchesError, setMatchesError] = useState('');
+  const [showMatchForm, setShowMatchForm] = useState(false);
+  const [editingMatchId, setEditingMatchId] = useState(null);
 
   const navigate = useCallback((to, { replace = false } = {}) => {
     const nextPath = normalizePath(to);
@@ -53,10 +521,70 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    document.title = PAGE_TITLES[path] ?? 'PitchVision | Page not found';
-  }, [path]);
+    const matchRoute = parseMatchDetailsPath(path);
+    const match = matchRoute ? matches.find((item) => item.id === matchRoute.id) : null;
+    document.title = match
+      ? `PitchVision | ${match.opponent}${matchRoute.view === 'footage' ? ' | Game Footage' : ''}`
+      : PAGE_TITLES[path] ?? 'PitchVision | Page not found';
+  }, [path, matches]);
 
-  const activeAppPage = APP_PATHS[path];
+  useEffect(() => {
+    try {
+      const savedMatches = window.localStorage.getItem(MATCHES_STORAGE_KEY);
+      if (savedMatches) {
+        const parsedMatches = JSON.parse(savedMatches);
+        if (!Array.isArray(parsedMatches) || parsedMatches.some((match) => (
+          !match
+          || typeof match.id !== 'string'
+          || typeof match.opponent !== 'string'
+          || !match.opponent.trim()
+          || !Number.isInteger(match.teamScore)
+          || match.teamScore < 0
+          || !Number.isInteger(match.opponentScore)
+          || match.opponentScore < 0
+          || typeof match.dateTime !== 'string'
+          || typeof match.competition !== 'string'
+        ))) {
+          throw new Error('Saved matches have an invalid format.');
+        }
+        setMatches(parsedMatches.map((match) => ({
+          ...match,
+          location: match.location === 'away' ? 'away' : 'home',
+          teamColor: /^#[0-9a-f]{6}$/i.test(match.teamColor ?? '') ? match.teamColor : '#b80000',
+          opponentColor: /^#[0-9a-f]{6}$/i.test(match.opponentColor ?? '') ? match.opponentColor : '#1d4ed8',
+        })));
+      }
+    } catch (error) {
+      setMatchesError('Saved matches could not be loaded from this browser.');
+    } finally {
+      setMatchesLoaded(true);
+    }
+  }, []);
+
+  const saveMatch = useCallback((match) => {
+    const isExistingMatch = matches.some((existingMatch) => existingMatch.id === match.id);
+    const updatedMatches = isExistingMatch
+      ? matches.map((existingMatch) => existingMatch.id === match.id ? match : existingMatch)
+      : [match, ...matches];
+    try {
+      window.localStorage.setItem(MATCHES_STORAGE_KEY, JSON.stringify(updatedMatches));
+      setMatches(updatedMatches);
+      setMatchesError('');
+      setShowMatchForm(false);
+      setEditingMatchId(null);
+      return true;
+    } catch (error) {
+      setMatchesError('This match could not be saved in this browser. Check available storage and try again.');
+      return false;
+    }
+  }, [matches]);
+
+  const matchDetailsRoute = parseMatchDetailsPath(path);
+  const matchDetailsId = matchDetailsRoute?.id ?? null;
+  const activeMatch = matchDetailsId
+    ? matches.find((match) => match.id === matchDetailsId)
+    : null;
+  const activeAppPage = matchDetailsId ? 'match-detail' : APP_PATHS[path];
 
   if (path === '/login') {
     return (
@@ -109,7 +637,18 @@ export default function App() {
     );
   }
 
+  if (matchDetailsId && matchesLoaded && !activeMatch) {
+    return (
+      <NotFoundPage
+        path={path}
+        onGoHome={() => navigate('/home')}
+        onGoBack={() => navigate('/matches')}
+      />
+    );
+  }
+
   const page = activeAppPage;
+  const navPage = page === 'match-detail' ? 'matches' : page;
   const displayName = user
     ? [user.firstName, user.lastName].filter(Boolean).join(' ')
     : 'Account';
@@ -117,6 +656,18 @@ export default function App() {
   const initials = user
     ? `${user.firstName?.[0] ?? ''}${user.lastName?.[0] ?? ''}`.toUpperCase() || 'U'
     : 'U';
+  const goalsScored = matches.reduce((total, match) => total + match.teamScore, 0);
+  const goalsAllowed = matches.reduce((total, match) => total + match.opponentScore, 0);
+  const goalDifferential = goalsScored - goalsAllowed;
+  const wins = matches.filter((match) => match.teamScore > match.opponentScore).length;
+  const draws = matches.filter((match) => match.teamScore === match.opponentScore).length;
+  const losses = matches.filter((match) => match.teamScore < match.opponentScore).length;
+  const matchesForList = matches.filter((match) => match.id !== editingMatchId);
+  const openMatchDetails = (match) => {
+    setShowMatchForm(false);
+    setEditingMatchId(null);
+    navigate(`/matches/${match.id}`);
+  };
 
   return (
     <div className="app-shell">
@@ -139,8 +690,8 @@ export default function App() {
             <button
               key={item.id}
               type="button"
-              className={`nav-link ${page === item.id ? 'active' : ''}`}
-              aria-current={page === item.id ? 'page' : undefined}
+              className={`nav-link ${navPage === item.id ? 'active' : ''}`}
+              aria-current={navPage === item.id ? 'page' : undefined}
               onClick={() => navigate(item.path)}
             >
               {item.label}
@@ -173,55 +724,81 @@ export default function App() {
               <div>
                 <h1>Welcome to PitchVision{greetingName}</h1>
                 <p className="subtitle">
-                  Your match analytics workspace is ready. Upload footage to get started.
+                  Your match activity and season snapshot.
                 </p>
               </div>
-              <button
-                type="button"
-                className="btn btn-primary"
-                disabled
-                title="Video upload coming soon"
-              >
-                + Upload Footage
-              </button>
             </section>
 
-            <section className="empty-state" aria-label="Upload your first match footage">
-              <div className="empty-card">
-                <div className="empty-icon" aria-hidden="true">
-                  <svg
-                    viewBox="0 0 24 24"
-                    width="28"
-                    height="28"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.8"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
+            {!matchesLoaded && <p className="subtitle">Loading matches...</p>}
+            {matchesError && <p className="storage-error" role="alert">{matchesError}</p>}
+            {matchesLoaded && matches.length > 0 ? (
+              <>
+                <section className="season-summary" aria-label="Season summary">
+                  <article className="summary-card summary-card-wide">
+                    <span className="summary-label">Matches</span>
+                    <strong>{matches.length}</strong>
+                  </article>
+                  <article className="summary-card summary-card-wide">
+                    <span className="summary-label">Record</span>
+                    <strong>
+                      {wins}
+                      <span className="summary-separator">-</span>
+                      {draws}
+                      <span className="summary-separator">-</span>
+                      {losses}
+                    </strong>
+                    <span className="summary-caption">W - D - L</span>
+                  </article>
+                  <article className="summary-card summary-goal-card">
+                    <span className="summary-label">Goals Scored</span>
+                    <strong>{goalsScored}</strong>
+                  </article>
+                  <article className="summary-card summary-goal-card">
+                    <span className="summary-label">Goals Allowed</span>
+                    <strong>{goalsAllowed}</strong>
+                  </article>
+                  <article className="summary-card summary-goal-card">
+                    <span className="summary-label">Goal Differential</span>
+                    <strong>{goalDifferential > 0 ? `+${goalDifferential}` : goalDifferential}</strong>
+                    <span className="summary-caption">Scored - Allowed</span>
+                  </article>
+                </section>
+                <section className="home-recent-section" aria-labelledby="recent-matches-title">
+                  <div className="section-heading-row">
+                    <div>
+                      <h2 id="recent-matches-title">Recent matches</h2>
+                      <p className="subtitle">Your latest match results.</p>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => navigate('/matches')}
+                    >
+                      View all matches
+                    </button>
+                  </div>
+                  <MatchList matches={matches.slice(0, 3)} onAnalyze={openMatchDetails} />
+                </section>
+              </>
+            ) : matchesLoaded && (
+              <section className="empty-state" aria-label="No matches yet">
+                <div className="empty-card">
+                  <h2>Your season starts here</h2>
+                  <p>Create your first match to start tracking results and team performance.</p>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => {
+                      setEditingMatchId(null);
+                      setShowMatchForm(true);
+                      navigate('/matches');
+                    }}
                   >
-                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                    <polyline points="17 8 12 3 7 8" />
-                    <line x1="12" y1="3" x2="12" y2="15" />
-                  </svg>
+                    + Create Your First Match
+                  </button>
                 </div>
-                <h2>No match footage yet</h2>
-                <p>
-                  Upload your first match clip to start breaking down player space,
-                  passing decisions, and shooting chances.
-                </p>
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  disabled
-                  title="Video upload coming soon"
-                >
-                  + Add Your First Match
-                </button>
-                <span className="empty-hint">
-                  Footage upload will be enabled in an upcoming update.
-                </span>
-              </div>
-            </section>
+              </section>
+            )}
           </>
         )}
 
@@ -231,52 +808,84 @@ export default function App() {
               <div>
                 <h1>Matches</h1>
                 <p className="subtitle">
-                  All of your uploaded and analyzed matches will live here.
+                  Keep your match details together. Footage can be added in a future update.
                 </p>
               </div>
-              <button
-                type="button"
-                className="btn btn-primary"
-                disabled
-                title="Video upload coming soon"
-              >
-                + Upload Footage
-              </button>
-            </section>
-
-            <section className="empty-state" aria-label="No matches yet">
-              <div className="empty-card">
-                <div className="empty-icon" aria-hidden="true">
-                  <svg
-                    viewBox="0 0 24 24"
-                    width="28"
-                    height="28"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="1.8"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <rect x="2" y="5" width="20" height="14" rx="2" />
-                    <line x1="12" y1="5" x2="12" y2="19" />
-                    <circle cx="12" cy="12" r="3" />
-                  </svg>
-                </div>
-                <h2>No matches yet</h2>
-                <p>
-                  Once you upload match footage, each fixture will appear here with
-                  its freeze-frame breakdown and metrics.
-                </p>
+              {!showMatchForm && (
                 <button
                   type="button"
-                  className="btn btn-secondary"
-                  onClick={() => navigate('/home')}
+                  className="btn btn-primary"
+                  onClick={() => {
+                    setEditingMatchId(null);
+                    setShowMatchForm(true);
+                  }}
                 >
-                  Back to Home
+                  + New Match
                 </button>
-              </div>
+              )}
             </section>
+
+            {matchesError && <p className="storage-error" role="alert">{matchesError}</p>}
+            {showMatchForm && (
+              <MatchForm
+                key={editingMatchId ?? 'new'}
+                initialMatch={matches.find((match) => match.id === editingMatchId)}
+                onCancel={() => {
+                  setShowMatchForm(false);
+                  setEditingMatchId(null);
+                }}
+                onSave={saveMatch}
+              />
+            )}
+            {!matchesLoaded && <p className="subtitle">Loading matches…</p>}
+            {matchesLoaded && matchesForList.length > 0
+              ? (
+                <MatchList
+                  matches={matchesForList}
+                  onAnalyze={!showMatchForm ? openMatchDetails : undefined}
+                  onEdit={!showMatchForm ? (match) => {
+                    setEditingMatchId(match.id);
+                    setShowMatchForm(true);
+                  } : undefined}
+                />
+              )
+              : matchesLoaded && matches.length === 0 && !showMatchForm && (
+                <section className="empty-state" aria-label="No matches yet">
+                  <div className="empty-card">
+                    <h2>No matches yet</h2>
+                    <p>Use the New Match button above to add your first result.</p>
+                  </div>
+                </section>
+              )}
           </>
+        )}
+
+        {page === 'match-detail' && (
+          activeMatch
+            ? (
+              <MatchDetailPage
+                match={activeMatch}
+                view={matchDetailsRoute.view}
+                editing={showMatchForm && editingMatchId === activeMatch.id}
+                onBack={() => {
+                  setShowMatchForm(false);
+                  setEditingMatchId(null);
+                  navigate('/matches');
+                }}
+                onViewFootage={() => navigate(`/matches/${activeMatch.id}/footage`)}
+                onBackToAnalysis={() => navigate(`/matches/${activeMatch.id}`)}
+                onEdit={() => {
+                  setEditingMatchId(activeMatch.id);
+                  setShowMatchForm(true);
+                }}
+                onCancelEdit={() => {
+                  setShowMatchForm(false);
+                  setEditingMatchId(null);
+                }}
+                onSave={saveMatch}
+              />
+            )
+            : <p className="subtitle">Loading match...</p>
         )}
 
         {page === 'insights' && (

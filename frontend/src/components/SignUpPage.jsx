@@ -269,6 +269,7 @@ export default function SignUpPage({ onBack, onLogin, onComplete }) {
                   <EyeIcon open={showPassword} />
                 </button>
               </div>
+              {showError('password') && <span className="field-error">{errors.password}</span>}
 
               <div className="strength-bars" aria-hidden="true">
                 {PASSWORD_RULES.map((_, idx) => (
@@ -287,7 +288,6 @@ export default function SignUpPage({ onBack, onLogin, onComplete }) {
                   </li>
                 ))}
               </ul>
-              {showError('password') && <span className="field-error">{errors.password}</span>}
             </div>
 
             {/* Confirm password */}
