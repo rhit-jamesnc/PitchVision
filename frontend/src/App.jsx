@@ -37,14 +37,6 @@ function parseMatchDetailsPath(path) {
   return route ? { id: route[1], view: route[2] ?? 'analytics' } : null;
 }
 
-function getLocalDateValue() {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = `${now.getMonth() + 1}`.padStart(2, '0');
-  const day = `${now.getDate()}`.padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
-
 function formatMatchDateTime(dateTime) {
   const [date, time] = dateTime.split('T');
   const parsedDate = new Date(`${date}T00:00:00`);
@@ -67,7 +59,7 @@ function MatchForm({ initialMatch, onCancel, onSave, onDelete }) {
   const [teamScore, setTeamScore] = useState(() => String(initialMatch?.teamScore ?? ''));
   const [opponentScore, setOpponentScore] = useState(() => String(initialMatch?.opponentScore ?? ''));
   const [date, setDate] = useState(() => (
-    initialMatch ? initialMatch.dateTime.split('T')[0] : getLocalDateValue()
+    initialMatch ? initialMatch.dateTime.split('T')[0] : ''
   ));
   const [time, setTime] = useState(() => initialMatch?.dateTime.split('T')[1] ?? '');
   const [competition, setCompetition] = useState(() => initialMatch?.competition ?? '');
