@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import LandingPage from './components/LandingPage.jsx';
 import SignUpPage from './components/SignUpPage.jsx';
 import LoginPage from './components/LoginPage.jsx';
@@ -350,6 +350,126 @@ function MatchList({ matches, onAnalyze, onEdit }) {
   );
 }
 
+function FootageUploadDialog({ onClose, onAdd }) {
+  const dialogRef = useRef(null);
+  const fileInputRef = useRef(null);
+  const [selectedFile, setSelectedFile] = useState(null);
+  const [fileError, setFileError] = useState('');
+  const [isDragging, setIsDragging] = useState(false);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return undefined;
+    dialog.showModal();
+    return () => {
+      if (dialog.open) dialog.close();
+    };
+  }, []);
+
+  const selectFile = (file) => {
+    if (!file) return;
+    const hasVideoExtension = /\.(mp4|mov|m4v|webm|avi|mkv)$/i.test(file.name);
+    if (!file.type.startsWith('video/') && !hasVideoExtension) {
+      setSelectedFile(null);
+      setFileError('Choose a video file to add footage.');
+      return;
+    }
+    setFileError('');
+    setSelectedFile(file);
+  };
+
+  const handleFileInput = (event) => {
+    selectFile(event.currentTarget.files[0]);
+    event.currentTarget.value = '';
+  };
+
+  const handleDrop = (event) => {
+    event.preventDefault();
+    setIsDragging(false);
+    selectFile(event.dataTransfer.files[0]);
+  };
+
+  const handleAdd = () => {
+    if (!selectedFile) return;
+    onAdd(selectedFile);
+    closeDialog();
+  };
+
+  const closeDialog = () => {
+    onClose();
+    if (dialogRef.current?.open) dialogRef.current.close();
+  };
+
+  return (
+    <dialog
+      ref={dialogRef}
+      className="footage-upload-dialog"
+      aria-labelledby="footage-upload-title"
+      onCancel={(event) => {
+        event.preventDefault();
+        closeDialog();
+      }}
+      onClick={(event) => {
+        if (event.target === dialogRef.current) closeDialog();
+      }}
+    >
+      <div className="footage-upload-content">
+        <div className="footage-upload-heading">
+          <div>
+            <h2 id="footage-upload-title">Add Game Footage</h2>
+            <p>Select a video file or drag it into the area below.</p>
+          </div>
+          <button type="button" className="btn btn-ghost btn-sm" aria-label="Close upload dialog" onClick={closeDialog}>
+            ×
+          </button>
+        </div>
+        <input
+          ref={fileInputRef}
+          className="footage-upload-input"
+          type="file"
+          accept="video/*,.mp4,.mov,.m4v,.webm,.avi,.mkv"
+          aria-label="Choose a video file"
+          onChange={handleFileInput}
+        />
+        <button
+          type="button"
+          className={`footage-upload-dropzone ${isDragging ? 'is-dragging' : ''}`}
+          onClick={() => fileInputRef.current?.click()}
+          onDragOver={(event) => {
+            event.preventDefault();
+            setIsDragging(true);
+          }}
+          onDragLeave={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) setIsDragging(false);
+          }}
+          onDrop={handleDrop}
+        >
+          <span className="footage-upload-dropzone-title">Drop a video here</span>
+          <span>or click to browse your files</span>
+        </button>
+        {fileError && <p className="footage-upload-error" role="alert">{fileError}</p>}
+        {selectedFile && (
+          <p className="footage-selected-file">
+            <strong>{selectedFile.name}</strong>
+            <span>{(selectedFile.size / (1024 * 1024)).toFixed(1)} MB</span>
+          </p>
+        )}
+        <p className="footage-upload-note">
+          The video will be previewed in this browser session.
+        </p>
+        <div className="footage-upload-actions">
+          <button type="button" className="btn btn-secondary" onClick={closeDialog}>
+            Cancel
+          </button>
+          <button type="button" className="btn btn-primary" disabled={!selectedFile} onClick={handleAdd}>
+            Add Footage
+          </button>
+        </div>
+      </div>
+    </dialog>
+  );
+}
+
 function MatchDetailPage({
   match,
   view,
@@ -363,6 +483,19 @@ function MatchDetailPage({
   onDelete,
 }) {
   const isFootagePage = view === 'footage';
+  const [showUploadDialog, setShowUploadDialog] = useState(false);
+  const [selectedFootage, setSelectedFootage] = useState(null);
+  const [footageUrl, setFootageUrl] = useState('');
+
+  useEffect(() => {
+    if (!selectedFootage) {
+      setFootageUrl('');
+      return undefined;
+    }
+    const url = URL.createObjectURL(selectedFootage);
+    setFootageUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [selectedFootage]);
 
   return (
     <>
@@ -389,19 +522,34 @@ function MatchDetailPage({
             </div>
           </section>
           <section className="match-resource-card footage-page-card" aria-label="Game footage">
-            <div className="footage-placeholder">
-              <h2>No Footage Yet</h2>
-              <p>Footage for this match will appear here when upload is available.</p>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                disabled
-                title="Footage upload is coming soon"
-              >
-                Add Footage
-              </button>
-            </div>
+            {selectedFootage ? (
+              <div className="footage-video-panel">
+                <video className="footage-video" src={footageUrl || undefined} controls>
+                  Your browser does not support video playback.
+                </video>
+                <div className="footage-video-details">
+                  <span>{selectedFootage.name}</span>
+                  <button type="button" className="btn btn-secondary" onClick={() => setShowUploadDialog(true)}>
+                    Replace Footage
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="footage-placeholder">
+                <h2>No Footage Yet</h2>
+                <p>Footage for this match will appear here when you add it.</p>
+                <button type="button" className="btn btn-secondary" onClick={() => setShowUploadDialog(true)}>
+                  Add Footage
+                </button>
+              </div>
+            )}
           </section>
+          {showUploadDialog && (
+            <FootageUploadDialog
+              onClose={() => setShowUploadDialog(false)}
+              onAdd={setSelectedFootage}
+            />
+          )}
         </>
       ) : (
         <>
