@@ -1,8 +1,18 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import LandingPage from './components/LandingPage.jsx';
 import SignUpPage from './components/SignUpPage.jsx';
 import LoginPage from './components/LoginPage.jsx';
 import NotFoundPage from './components/NotFoundPage.jsx';
+import {
+  addFootageClip,
+  createFootageThumbnail,
+  deleteFootageClip,
+  deleteFootageForMatch,
+  getFootageClips,
+  refreshFootageThumbnail,
+  renameFootageClip,
+  reorderFootageClips,
+} from './footageStorage.js';
 
 const NAV_ITEMS = [
   { id: 'home', path: '/home', label: 'Home' },
@@ -37,14 +47,6 @@ function parseMatchDetailsPath(path) {
   return route ? { id: route[1], view: route[2] ?? 'analytics' } : null;
 }
 
-function getLocalDateValue() {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = `${now.getMonth() + 1}`.padStart(2, '0');
-  const day = `${now.getDate()}`.padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
-
 function formatMatchDateTime(dateTime) {
   const [date, time] = dateTime.split('T');
   const parsedDate = new Date(`${date}T00:00:00`);
@@ -62,12 +64,12 @@ function formatMatchDateTime(dateTime) {
   })}`;
 }
 
-function MatchForm({ initialMatch, onCancel, onSave }) {
+function MatchForm({ initialMatch, onCancel, onSave, onDelete }) {
   const [opponent, setOpponent] = useState(() => initialMatch?.opponent ?? '');
   const [teamScore, setTeamScore] = useState(() => String(initialMatch?.teamScore ?? ''));
   const [opponentScore, setOpponentScore] = useState(() => String(initialMatch?.opponentScore ?? ''));
   const [date, setDate] = useState(() => (
-    initialMatch ? initialMatch.dateTime.split('T')[0] : getLocalDateValue()
+    initialMatch ? initialMatch.dateTime.split('T')[0] : ''
   ));
   const [time, setTime] = useState(() => initialMatch?.dateTime.split('T')[1] ?? '');
   const [competition, setCompetition] = useState(() => initialMatch?.competition ?? '');
@@ -115,6 +117,11 @@ function MatchForm({ initialMatch, onCancel, onSave }) {
       opponentColor,
     });
     if (!saved) setSaveError('The match could not be saved. Please try again.');
+  };
+
+  const handleDelete = () => {
+    if (!window.confirm(`Delete the match against ${initialMatch.opponent}? This cannot be undone.`)) return;
+    if (!onDelete(initialMatch.id)) setSaveError('The match could not be deleted. Please try again.');
   };
 
   return (
@@ -280,6 +287,11 @@ function MatchForm({ initialMatch, onCancel, onSave }) {
         </section>
         {saveError && <p className="field-error" role="alert">{saveError}</p>}
         <div className="match-form-actions">
+          {initialMatch && (
+            <button type="button" className="btn btn-danger" onClick={handleDelete}>
+              Delete Match
+            </button>
+          )}
           <button type="button" className="btn btn-secondary" onClick={onCancel}>Cancel</button>
           <button type="submit" className="btn btn-primary">
             {initialMatch ? 'Save Changes' : 'Create Match'}
@@ -348,6 +360,337 @@ function MatchList({ matches, onAnalyze, onEdit }) {
   );
 }
 
+function FootageUploadDialog({ onClose, onAdd }) {
+  const dialogRef = useRef(null);
+  const fileInputRef = useRef(null);
+  const [selectedFile, setSelectedFile] = useState(null);
+  const [fileError, setFileError] = useState('');
+  const [isDragging, setIsDragging] = useState(false);
+  const [isAdding, setIsAdding] = useState(false);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return undefined;
+    dialog.showModal();
+    return () => {
+      if (dialog.open) dialog.close();
+    };
+  }, []);
+
+  const selectFile = (file) => {
+    if (!file) return;
+    const hasVideoExtension = /\.(mp4|mov|m4v|webm|avi|mkv)$/i.test(file.name);
+    if (!file.type.startsWith('video/') && !hasVideoExtension) {
+      setSelectedFile(null);
+      setFileError('Choose a video file to add footage.');
+      return;
+    }
+    setFileError('');
+    setSelectedFile(file);
+  };
+
+  const handleFileInput = (event) => {
+    selectFile(event.currentTarget.files[0]);
+    event.currentTarget.value = '';
+  };
+
+  const handleDrop = (event) => {
+    event.preventDefault();
+    setIsDragging(false);
+    selectFile(event.dataTransfer.files[0]);
+  };
+
+  const handleAdd = async () => {
+    if (!selectedFile) return;
+    setIsAdding(true);
+    setFileError('');
+    try {
+      await onAdd(selectedFile);
+      closeDialog(true);
+    } catch (error) {
+      setFileError(error instanceof Error ? error.message : 'The footage could not be saved.');
+      setIsAdding(false);
+    }
+  };
+
+  const closeDialog = (afterAdd = false) => {
+    if (isAdding && !afterAdd) return;
+    onClose();
+    if (dialogRef.current?.open) dialogRef.current.close();
+  };
+
+  return (
+    <dialog
+      ref={dialogRef}
+      className="footage-upload-dialog"
+      aria-labelledby="footage-upload-title"
+      onCancel={(event) => {
+        event.preventDefault();
+        closeDialog();
+      }}
+      onClick={(event) => {
+        if (event.target === dialogRef.current) closeDialog();
+      }}
+    >
+      <div className="footage-upload-content">
+        <div className="footage-upload-heading">
+          <div>
+            <h2 id="footage-upload-title">Add Game Footage</h2>
+            <p>Select a video file or drag it into the area below.</p>
+          </div>
+          <button type="button" className="btn btn-ghost btn-sm" aria-label="Close upload dialog" disabled={isAdding} onClick={closeDialog}>
+            ×
+          </button>
+        </div>
+        <input
+          ref={fileInputRef}
+          className="footage-upload-input"
+          type="file"
+          accept="video/*,.mp4,.mov,.m4v,.webm,.avi,.mkv"
+          aria-label="Choose a video file"
+          disabled={isAdding}
+          onChange={handleFileInput}
+        />
+        <button
+          type="button"
+          className={`footage-upload-dropzone ${isDragging ? 'is-dragging' : ''}`}
+          disabled={isAdding}
+          onClick={() => fileInputRef.current?.click()}
+          onDragOver={(event) => {
+            event.preventDefault();
+            setIsDragging(true);
+          }}
+          onDragLeave={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) setIsDragging(false);
+          }}
+          onDrop={handleDrop}
+        >
+          <span className="footage-upload-dropzone-title">Drop a video here</span>
+          <span>or click to browse your files</span>
+        </button>
+        {fileError && <p className="footage-upload-error" role="alert">{fileError}</p>}
+        {selectedFile && (
+          <p className="footage-selected-file">
+            <strong>{selectedFile.name}</strong>
+            <span>{(selectedFile.size / (1024 * 1024)).toFixed(1)} MB</span>
+          </p>
+        )}
+        <p className="footage-upload-note">
+          Clips are saved locally in this browser.
+        </p>
+        <div className="footage-upload-actions">
+          <button type="button" className="btn btn-secondary" disabled={isAdding} onClick={closeDialog}>
+            Cancel
+          </button>
+          <button type="button" className="btn btn-primary" disabled={!selectedFile || isAdding} onClick={handleAdd}>
+            {isAdding ? 'Adding...' : 'Add Footage'}
+          </button>
+        </div>
+      </div>
+    </dialog>
+  );
+}
+
+function FootageClipCard({
+  clip,
+  position,
+  isDragging,
+  isDropTarget,
+  onPlay,
+  onDragStart,
+  onDragOver,
+  onDragLeave,
+  onDrop,
+  onDragEnd,
+  onRename,
+  onDelete,
+}) {
+  const [isRenaming, setIsRenaming] = useState(false);
+  const [editedName, setEditedName] = useState(clip.name);
+  const [renameError, setRenameError] = useState('');
+
+  useEffect(() => {
+    setEditedName(clip.name);
+    setIsRenaming(false);
+  }, [clip.id, clip.name]);
+
+  const handleRename = async (event) => {
+    event.preventDefault();
+    const name = editedName.trim();
+    if (!name) {
+      setRenameError('Enter a name for this clip.');
+      return;
+    }
+    try {
+      await onRename(clip.id, name);
+      setRenameError('');
+      setIsRenaming(false);
+    } catch (error) {
+      setRenameError(error instanceof Error ? error.message : 'The clip could not be renamed.');
+    }
+  };
+
+  return (
+    <article
+      className={`footage-clip-card ${isDragging ? 'is-dragging' : ''} ${isDropTarget ? 'is-drop-target' : ''}`}
+      onDragOver={(event) => onDragOver(event, clip.id)}
+      onDragLeave={(event) => onDragLeave(event, clip.id)}
+      onDrop={(event) => onDrop(event, clip.id)}
+    >
+      <button
+        type="button"
+        className="footage-clip-drag-handle"
+        draggable={!isRenaming}
+        aria-label={`Drag to reorder ${clip.name}`}
+        title="Drag to reorder"
+        onDragStart={(event) => onDragStart(event, clip.id)}
+        onDragEnd={onDragEnd}
+      >
+        <span aria-hidden="true">⠿</span>
+        <span>Clip {position + 1}</span>
+      </button>
+      <button
+        type="button"
+        className="footage-clip-preview-button"
+        aria-label={`Play ${clip.name}`}
+        onClick={() => onPlay(clip)}
+      >
+        {clip.thumbnail ? (
+          <img className="footage-clip-thumbnail" src={clip.thumbnail} alt="" />
+        ) : (
+          <span className="footage-clip-thumbnail footage-clip-thumbnail-fallback">
+            Video Preview
+          </span>
+        )}
+        <span className="footage-clip-play-icon" aria-hidden="true">▶</span>
+      </button>
+      {isRenaming ? (
+        <form className="footage-clip-rename-form" onSubmit={handleRename}>
+          <label className="footage-clip-edit-label" htmlFor={`footage-clip-name-${clip.id}`}>
+            Clip name
+          </label>
+          <input
+            id={`footage-clip-name-${clip.id}`}
+            className="text-input"
+            type="text"
+            value={editedName}
+            maxLength={120}
+            onChange={(event) => setEditedName(event.target.value)}
+            autoFocus
+          />
+          {renameError && <p className="footage-upload-error" role="alert">{renameError}</p>}
+          <div className="footage-clip-actions">
+            <button type="submit" className="btn btn-primary btn-sm">Save Name</button>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => {
+                setEditedName(clip.name);
+                setRenameError('');
+                setIsRenaming(false);
+              }}
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      ) : (
+        <>
+          <h3 className="footage-clip-name">{clip.name}</h3>
+          <div className="footage-clip-actions">
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => setIsRenaming(true)}
+            >
+              Rename
+            </button>
+            <button type="button" className="btn btn-danger btn-sm" onClick={() => onDelete(clip)}>
+              Delete
+            </button>
+          </div>
+        </>
+      )}
+    </article>
+  );
+}
+
+function FootagePlayerDialog({ clip, onClose }) {
+  const dialogRef = useRef(null);
+  const videoRef = useRef(null);
+  const [videoUrl, setVideoUrl] = useState('');
+  const [playbackError, setPlaybackError] = useState('');
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return undefined;
+    dialog.showModal();
+    return () => {
+      if (dialog.open) dialog.close();
+    };
+  }, []);
+
+  useEffect(() => {
+    const url = URL.createObjectURL(clip.file);
+    setVideoUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [clip.file]);
+
+  const skip = (seconds) => {
+    const video = videoRef.current;
+    if (!video) return;
+    const duration = Number.isFinite(video.duration) ? video.duration : Infinity;
+    video.currentTime = Math.max(0, Math.min(duration, video.currentTime + seconds));
+  };
+
+  return (
+    <dialog
+      ref={dialogRef}
+      className="footage-player-dialog"
+      aria-labelledby="footage-player-title"
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+      onClick={(event) => {
+        if (event.target === dialogRef.current) onClose();
+      }}
+    >
+      <div className="footage-player-content">
+        <div className="footage-upload-heading">
+          <div>
+            <h2 id="footage-player-title">{clip.name}</h2>
+            <p>Watch and scrub through this match clip.</p>
+          </div>
+          <button type="button" className="btn btn-ghost btn-sm" aria-label="Close video player" onClick={onClose}>
+            ×
+          </button>
+        </div>
+        <video
+          ref={videoRef}
+          className="footage-player-video"
+          src={videoUrl || undefined}
+          controls
+          autoPlay
+          playsInline
+          preload="metadata"
+          aria-label={`Video player for ${clip.name}`}
+          onError={() => setPlaybackError('This video format could not be played in this browser.')}
+        />
+        <div className="footage-player-skip-controls" aria-label="Video skip controls">
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => skip(-10)}>
+            Rewind 10s
+          </button>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => skip(10)}>
+            Forward 10s
+          </button>
+        </div>
+        {playbackError && <p className="footage-upload-error" role="alert">{playbackError}</p>}
+      </div>
+    </dialog>
+  );
+}
+
 function MatchDetailPage({
   match,
   view,
@@ -358,8 +701,127 @@ function MatchDetailPage({
   onEdit,
   onCancelEdit,
   onSave,
+  onDelete,
 }) {
   const isFootagePage = view === 'footage';
+  const [showUploadDialog, setShowUploadDialog] = useState(false);
+  const [playingClip, setPlayingClip] = useState(null);
+  const [clipSearch, setClipSearch] = useState('');
+  const [clips, setClips] = useState([]);
+  const [clipStatus, setClipStatus] = useState('loading');
+  const [clipsError, setClipsError] = useState('');
+  const [clipLoadVersion, setClipLoadVersion] = useState(0);
+  const [draggedClipId, setDraggedClipId] = useState(null);
+  const [dropTargetId, setDropTargetId] = useState(null);
+
+  useEffect(() => {
+    if (!isFootagePage) return undefined;
+    let isCurrent = true;
+    setClipStatus('loading');
+    setClipsError('');
+    getFootageClips(match.id)
+      .then((savedClips) => {
+        if (!isCurrent) return;
+        setClips(savedClips);
+        setClipStatus('ready');
+        savedClips.reduce((refreshing, clip) => refreshing.then(async () => {
+          if (!isCurrent) return;
+          try {
+            const refreshedClip = await refreshFootageThumbnail(match.id, clip);
+            if (!isCurrent || refreshedClip === clip) return;
+            setClips((currentClips) => currentClips.map((currentClip) => (
+              currentClip.id === refreshedClip.id ? refreshedClip : currentClip
+            )));
+          } catch (error) {
+            if (isCurrent) {
+              setClipsError(error instanceof Error ? error.message : 'A footage preview could not be updated.');
+            }
+          }
+        }), Promise.resolve());
+      })
+      .catch((error) => {
+        if (!isCurrent) return;
+        setClipsError(error instanceof Error ? error.message : 'Footage clips could not be loaded.');
+        setClipStatus('error');
+      });
+    return () => {
+      isCurrent = false;
+    };
+  }, [clipLoadVersion, isFootagePage, match.id]);
+
+  const handleAddFootage = async (file) => {
+    const thumbnail = await createFootageThumbnail(file);
+    const newClip = await addFootageClip(match.id, file, thumbnail);
+    setClips((previousClips) => [...previousClips, newClip]);
+    setClipsError('');
+  };
+
+  const handleRenameFootage = async (clipId, name) => {
+    const updatedClip = await renameFootageClip(match.id, clipId, name);
+    setClips((previousClips) => previousClips.map((clip) => (
+      clip.id === clipId ? updatedClip : clip
+    )));
+  };
+
+  const handleDeleteFootage = async (clip) => {
+    if (!window.confirm(`Permanently delete "${clip.name}"? This cannot be undone.`)) return;
+    try {
+      await deleteFootageClip(match.id, clip.id);
+      setClips((previousClips) => previousClips
+        .filter((savedClip) => savedClip.id !== clip.id)
+        .map((savedClip, position) => ({ ...savedClip, position })));
+      setClipsError('');
+    } catch (error) {
+      setClipsError(error instanceof Error ? error.message : 'The clip could not be deleted.');
+    }
+  };
+
+  const handleClipDrop = async (sourceId, targetId) => {
+    if (!sourceId || sourceId === targetId) return;
+    const reorderedClips = [...clips];
+    const sourceIndex = reorderedClips.findIndex((clip) => clip.id === sourceId);
+    const targetIndex = reorderedClips.findIndex((clip) => clip.id === targetId);
+    if (sourceIndex < 0 || targetIndex < 0) return;
+    const [movedClip] = reorderedClips.splice(sourceIndex, 1);
+    reorderedClips.splice(targetIndex, 0, movedClip);
+    const positionedClips = reorderedClips.map((clip, position) => ({ ...clip, position }));
+    try {
+      await reorderFootageClips(match.id, positionedClips.map((clip) => clip.id));
+      setClips(positionedClips);
+      setClipsError('');
+    } catch (error) {
+      setClipsError(error instanceof Error ? error.message : 'The clips could not be reordered.');
+    }
+  };
+
+  const handleClipDragStart = (event, clipId) => {
+    setDraggedClipId(clipId);
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('text/plain', clipId);
+  };
+
+  const handleClipDragOver = (event, clipId) => {
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+    setDropTargetId(clipId);
+  };
+
+  const handleClipDragEnd = () => {
+    setDraggedClipId(null);
+    setDropTargetId(null);
+  };
+
+  const handleClipDropEvent = (event, targetId) => {
+    event.preventDefault();
+    const sourceId = event.dataTransfer.getData('text/plain') || draggedClipId;
+    handleClipDragEnd();
+    void handleClipDrop(sourceId, targetId);
+  };
+
+  const normalizedClipSearch = clipSearch.trim().toLowerCase();
+  const visibleClips = clips
+    .map((clip, position) => ({ clip, position }))
+    .filter(({ clip }) => clip.name.toLowerCase().includes(normalizedClipSearch));
 
   return (
     <>
@@ -386,19 +848,93 @@ function MatchDetailPage({
             </div>
           </section>
           <section className="match-resource-card footage-page-card" aria-label="Game footage">
-            <div className="footage-placeholder">
-              <h2>No Footage Yet</h2>
-              <p>Footage for this match will appear here when upload is available.</p>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                disabled
-                title="Footage upload is coming soon"
-              >
-                Add Footage
-              </button>
-            </div>
+            {clipsError && clipStatus !== 'error' && (
+              <p className="storage-error" role="alert">{clipsError}</p>
+            )}
+            {clipStatus === 'loading' && <p className="subtitle">Loading footage clips...</p>}
+            {clipStatus === 'error' && (
+              <div className="footage-load-error" role="alert">
+                <p>{clipsError}</p>
+                <button type="button" className="btn btn-secondary" onClick={() => setClipLoadVersion((version) => version + 1)}>
+                  Try Again
+                </button>
+              </div>
+            )}
+            {clipStatus === 'ready' && clips.length > 0 && (
+              <div className="footage-collection">
+                <div className="footage-collection-heading">
+                  <div>
+                    <h2>Game Clips</h2>
+                    <p>Drag clips to change their order.</p>
+                  </div>
+                  <div className="footage-collection-tools">
+                    <input
+                      type="search"
+                      className="text-input footage-search-input"
+                      aria-label="Search clips by name"
+                      placeholder="Search clips by name"
+                      value={clipSearch}
+                      onChange={(event) => setClipSearch(event.target.value)}
+                    />
+                    <button type="button" className="btn btn-primary" onClick={() => setShowUploadDialog(true)}>
+                      Add Footage
+                    </button>
+                  </div>
+                </div>
+                <div className="footage-clip-list">
+                  {visibleClips.map(({ clip, position }) => (
+                    <FootageClipCard
+                      key={clip.id}
+                      clip={clip}
+                      position={position}
+                      isDragging={draggedClipId === clip.id}
+                      isDropTarget={dropTargetId === clip.id && draggedClipId !== clip.id}
+                      onPlay={setPlayingClip}
+                      onDragStart={handleClipDragStart}
+                      onDragOver={handleClipDragOver}
+                      onDragLeave={(event, clipId) => {
+                        const relatedTarget = event.relatedTarget;
+                        if (!(relatedTarget instanceof Node) || !event.currentTarget.contains(relatedTarget)) {
+                          if (dropTargetId === clipId) setDropTargetId(null);
+                        }
+                      }}
+                      onDrop={handleClipDropEvent}
+                      onDragEnd={handleClipDragEnd}
+                      onRename={handleRenameFootage}
+                      onDelete={handleDeleteFootage}
+                    />
+                  ))}
+                </div>
+                {visibleClips.length === 0 && (
+                  <p className="footage-search-empty" role="status">
+                    No clips match “{clipSearch.trim()}”.
+                  </p>
+                )}
+              </div>
+            )}
+            {clipStatus === 'ready' && clips.length === 0 && (
+              <div className="footage-placeholder">
+                <h2>No Footage Yet</h2>
+                <p>Add video clips for this match. You can rename, reorder, and delete them later.</p>
+                <button type="button" className="btn btn-primary" onClick={() => setShowUploadDialog(true)}>
+                  Add Footage
+                </button>
+              </div>
+            )}
           </section>
+          {showUploadDialog && (
+            <FootageUploadDialog
+              onClose={() => setShowUploadDialog(false)}
+              onAdd={handleAddFootage}
+            />
+          )}
+          {playingClip && (
+            <FootagePlayerDialog
+              key={playingClip.id}
+              clip={playingClip}
+              onClose={() => setPlayingClip(null)}
+            />
+          )}
         </>
       ) : (
         <>
@@ -425,6 +961,7 @@ function MatchDetailPage({
               initialMatch={match}
               onCancel={onCancelEdit}
               onSave={onSave}
+              onDelete={onDelete}
             />
           )}
 
@@ -579,6 +1116,27 @@ export default function App() {
     }
   }, [matches]);
 
+  const deleteMatch = useCallback((matchId) => {
+    const updatedMatches = matches.filter((match) => match.id !== matchId);
+    if (updatedMatches.length === matches.length) return false;
+    try {
+      window.localStorage.setItem(MATCHES_STORAGE_KEY, JSON.stringify(updatedMatches));
+      setMatches(updatedMatches);
+      setMatchesError('');
+      setShowMatchForm(false);
+      setEditingMatchId(null);
+      void deleteFootageForMatch(matchId).catch((error) => {
+        setMatchesError(error instanceof Error
+          ? `The match was deleted, but its footage could not be cleared: ${error.message}`
+          : 'The match was deleted, but its footage could not be cleared.');
+      });
+      if (parseMatchDetailsPath(path)) navigate('/matches');
+      return true;
+    } catch (error) {
+      return false;
+    }
+  }, [matches, navigate, path]);
+
   const matchDetailsRoute = parseMatchDetailsPath(path);
   const matchDetailsId = matchDetailsRoute?.id ?? null;
   const activeMatch = matchDetailsId
@@ -717,7 +1275,7 @@ export default function App() {
         </div>
       </header>
 
-      <main className="page-main">
+      <main className={`page-main ${page === 'home' ? 'home-page-main' : ''}`}>
         {page === 'home' && (
           <>
             <section className="page-header">
@@ -731,7 +1289,7 @@ export default function App() {
 
             {!matchesLoaded && <p className="subtitle">Loading matches...</p>}
             {matchesError && <p className="storage-error" role="alert">{matchesError}</p>}
-            {matchesLoaded && matches.length > 0 ? (
+            {matchesLoaded && (
               <>
                 <section className="season-summary" aria-label="Season summary">
                   <article className="summary-card summary-card-wide">
@@ -777,27 +1335,29 @@ export default function App() {
                       View all matches
                     </button>
                   </div>
-                  <MatchList matches={matches.slice(0, 3)} onAnalyze={openMatchDetails} />
+                  {matches.length > 0 ? (
+                    <MatchList matches={matches.slice(0, 3)} onAnalyze={openMatchDetails} />
+                  ) : (
+                    <section className="empty-state" aria-label="No matches yet">
+                      <div className="empty-card">
+                        <h2>Your season starts here</h2>
+                        <p>Create your first match to start tracking results and team performance.</p>
+                        <button
+                          type="button"
+                          className="btn btn-primary"
+                          onClick={() => {
+                            setEditingMatchId(null);
+                            setShowMatchForm(true);
+                            navigate('/matches');
+                          }}
+                        >
+                          + Create Your First Match
+                        </button>
+                      </div>
+                    </section>
+                  )}
                 </section>
               </>
-            ) : matchesLoaded && (
-              <section className="empty-state" aria-label="No matches yet">
-                <div className="empty-card">
-                  <h2>Your season starts here</h2>
-                  <p>Create your first match to start tracking results and team performance.</p>
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    onClick={() => {
-                      setEditingMatchId(null);
-                      setShowMatchForm(true);
-                      navigate('/matches');
-                    }}
-                  >
-                    + Create Your First Match
-                  </button>
-                </div>
-              </section>
             )}
           </>
         )}
@@ -808,7 +1368,7 @@ export default function App() {
               <div>
                 <h1>Matches</h1>
                 <p className="subtitle">
-                  Keep your match details together. Footage can be added in a future update.
+                  Keep match details and video clips together for each game.
                 </p>
               </div>
               {!showMatchForm && (
@@ -835,6 +1395,7 @@ export default function App() {
                   setEditingMatchId(null);
                 }}
                 onSave={saveMatch}
+                onDelete={deleteMatch}
               />
             )}
             {!matchesLoaded && <p className="subtitle">Loading matches…</p>}
@@ -864,6 +1425,7 @@ export default function App() {
           activeMatch
             ? (
               <MatchDetailPage
+                key={activeMatch.id}
                 match={activeMatch}
                 view={matchDetailsRoute.view}
                 editing={showMatchForm && editingMatchId === activeMatch.id}
@@ -883,6 +1445,7 @@ export default function App() {
                   setEditingMatchId(null);
                 }}
                 onSave={saveMatch}
+                onDelete={deleteMatch}
               />
             )
             : <p className="subtitle">Loading match...</p>
