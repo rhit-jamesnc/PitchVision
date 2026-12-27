@@ -3,6 +3,15 @@ import LandingPage from './components/LandingPage.jsx';
 import SignUpPage from './components/SignUpPage.jsx';
 import LoginPage from './components/LoginPage.jsx';
 import NotFoundPage from './components/NotFoundPage.jsx';
+import {
+  addFootageClip,
+  createFootageThumbnail,
+  deleteFootageClip,
+  deleteFootageForMatch,
+  getFootageClips,
+  renameFootageClip,
+  reorderFootageClips,
+} from './footageStorage.js';
 
 const NAV_ITEMS = [
   { id: 'home', path: '/home', label: 'Home' },
@@ -356,6 +365,7 @@ function FootageUploadDialog({ onClose, onAdd }) {
   const [selectedFile, setSelectedFile] = useState(null);
   const [fileError, setFileError] = useState('');
   const [isDragging, setIsDragging] = useState(false);
+  const [isAdding, setIsAdding] = useState(false);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -389,13 +399,21 @@ function FootageUploadDialog({ onClose, onAdd }) {
     selectFile(event.dataTransfer.files[0]);
   };
 
-  const handleAdd = () => {
+  const handleAdd = async () => {
     if (!selectedFile) return;
-    onAdd(selectedFile);
-    closeDialog();
+    setIsAdding(true);
+    setFileError('');
+    try {
+      await onAdd(selectedFile);
+      closeDialog(true);
+    } catch (error) {
+      setFileError(error instanceof Error ? error.message : 'The footage could not be saved.');
+      setIsAdding(false);
+    }
   };
 
-  const closeDialog = () => {
+  const closeDialog = (afterAdd = false) => {
+    if (isAdding && !afterAdd) return;
     onClose();
     if (dialogRef.current?.open) dialogRef.current.close();
   };
@@ -419,7 +437,7 @@ function FootageUploadDialog({ onClose, onAdd }) {
             <h2 id="footage-upload-title">Add Game Footage</h2>
             <p>Select a video file or drag it into the area below.</p>
           </div>
-          <button type="button" className="btn btn-ghost btn-sm" aria-label="Close upload dialog" onClick={closeDialog}>
+          <button type="button" className="btn btn-ghost btn-sm" aria-label="Close upload dialog" disabled={isAdding} onClick={closeDialog}>
             ×
           </button>
         </div>
@@ -429,11 +447,13 @@ function FootageUploadDialog({ onClose, onAdd }) {
           type="file"
           accept="video/*,.mp4,.mov,.m4v,.webm,.avi,.mkv"
           aria-label="Choose a video file"
+          disabled={isAdding}
           onChange={handleFileInput}
         />
         <button
           type="button"
           className={`footage-upload-dropzone ${isDragging ? 'is-dragging' : ''}`}
+          disabled={isAdding}
           onClick={() => fileInputRef.current?.click()}
           onDragOver={(event) => {
             event.preventDefault();
@@ -455,18 +475,133 @@ function FootageUploadDialog({ onClose, onAdd }) {
           </p>
         )}
         <p className="footage-upload-note">
-          The video will be previewed in this browser session.
+          Clips are saved locally in this browser.
         </p>
         <div className="footage-upload-actions">
-          <button type="button" className="btn btn-secondary" onClick={closeDialog}>
+          <button type="button" className="btn btn-secondary" disabled={isAdding} onClick={closeDialog}>
             Cancel
           </button>
-          <button type="button" className="btn btn-primary" disabled={!selectedFile} onClick={handleAdd}>
-            Add Footage
+          <button type="button" className="btn btn-primary" disabled={!selectedFile || isAdding} onClick={handleAdd}>
+            {isAdding ? 'Adding...' : 'Add Footage'}
           </button>
         </div>
       </div>
     </dialog>
+  );
+}
+
+function FootageClipCard({
+  clip,
+  position,
+  isDragging,
+  isDropTarget,
+  onDragStart,
+  onDragOver,
+  onDragLeave,
+  onDrop,
+  onDragEnd,
+  onRename,
+  onDelete,
+}) {
+  const [isRenaming, setIsRenaming] = useState(false);
+  const [editedName, setEditedName] = useState(clip.name);
+  const [renameError, setRenameError] = useState('');
+
+  useEffect(() => {
+    setEditedName(clip.name);
+    setIsRenaming(false);
+  }, [clip.id, clip.name]);
+
+  const handleRename = async (event) => {
+    event.preventDefault();
+    const name = editedName.trim();
+    if (!name) {
+      setRenameError('Enter a name for this clip.');
+      return;
+    }
+    try {
+      await onRename(clip.id, name);
+      setRenameError('');
+      setIsRenaming(false);
+    } catch (error) {
+      setRenameError(error instanceof Error ? error.message : 'The clip could not be renamed.');
+    }
+  };
+
+  return (
+    <article
+      className={`footage-clip-card ${isDragging ? 'is-dragging' : ''} ${isDropTarget ? 'is-drop-target' : ''}`}
+      onDragOver={(event) => onDragOver(event, clip.id)}
+      onDragLeave={(event) => onDragLeave(event, clip.id)}
+      onDrop={(event) => onDrop(event, clip.id)}
+    >
+      <button
+        type="button"
+        className="footage-clip-drag-handle"
+        draggable={!isRenaming}
+        aria-label={`Drag to reorder ${clip.name}`}
+        title="Drag to reorder"
+        onDragStart={(event) => onDragStart(event, clip.id)}
+        onDragEnd={onDragEnd}
+      >
+        <span aria-hidden="true">⠿</span>
+        <span>Clip {position + 1}</span>
+      </button>
+      {clip.thumbnail ? (
+        <img className="footage-clip-thumbnail" src={clip.thumbnail} alt={`Preview of ${clip.name}`} />
+      ) : (
+        <div className="footage-clip-thumbnail footage-clip-thumbnail-fallback" role="img" aria-label={`Preview unavailable for ${clip.name}`}>
+          Video Preview
+        </div>
+      )}
+      {isRenaming ? (
+        <form className="footage-clip-rename-form" onSubmit={handleRename}>
+          <label className="footage-clip-edit-label" htmlFor={`footage-clip-name-${clip.id}`}>
+            Clip name
+          </label>
+          <input
+            id={`footage-clip-name-${clip.id}`}
+            className="text-input"
+            type="text"
+            value={editedName}
+            maxLength={120}
+            onChange={(event) => setEditedName(event.target.value)}
+            autoFocus
+          />
+          {renameError && <p className="footage-upload-error" role="alert">{renameError}</p>}
+          <div className="footage-clip-actions">
+            <button type="submit" className="btn btn-primary btn-sm">Save Name</button>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => {
+                setEditedName(clip.name);
+                setRenameError('');
+                setIsRenaming(false);
+              }}
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      ) : (
+        <>
+          <h3 className="footage-clip-name">{clip.name}</h3>
+          <div className="footage-clip-actions">
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => setIsRenaming(true)}
+            >
+              Rename
+            </button>
+            <button type="button" className="btn btn-danger btn-sm" onClick={() => onDelete(clip)}>
+              Delete
+            </button>
+          </div>
+        </>
+      )}
+    </article>
   );
 }
 
@@ -484,18 +619,102 @@ function MatchDetailPage({
 }) {
   const isFootagePage = view === 'footage';
   const [showUploadDialog, setShowUploadDialog] = useState(false);
-  const [selectedFootage, setSelectedFootage] = useState(null);
-  const [footageUrl, setFootageUrl] = useState('');
+  const [clips, setClips] = useState([]);
+  const [clipStatus, setClipStatus] = useState('loading');
+  const [clipsError, setClipsError] = useState('');
+  const [clipLoadVersion, setClipLoadVersion] = useState(0);
+  const [draggedClipId, setDraggedClipId] = useState(null);
+  const [dropTargetId, setDropTargetId] = useState(null);
 
   useEffect(() => {
-    if (!selectedFootage) {
-      setFootageUrl('');
-      return undefined;
+    if (!isFootagePage) return undefined;
+    let isCurrent = true;
+    setClipStatus('loading');
+    setClipsError('');
+    getFootageClips(match.id)
+      .then((savedClips) => {
+        if (!isCurrent) return;
+        setClips(savedClips);
+        setClipStatus('ready');
+      })
+      .catch((error) => {
+        if (!isCurrent) return;
+        setClipsError(error instanceof Error ? error.message : 'Footage clips could not be loaded.');
+        setClipStatus('error');
+      });
+    return () => {
+      isCurrent = false;
+    };
+  }, [clipLoadVersion, isFootagePage, match.id]);
+
+  const handleAddFootage = async (file) => {
+    const thumbnail = await createFootageThumbnail(file);
+    const newClip = await addFootageClip(match.id, file, thumbnail);
+    setClips((previousClips) => [...previousClips, newClip]);
+    setClipsError('');
+  };
+
+  const handleRenameFootage = async (clipId, name) => {
+    const updatedClip = await renameFootageClip(match.id, clipId, name);
+    setClips((previousClips) => previousClips.map((clip) => (
+      clip.id === clipId ? updatedClip : clip
+    )));
+  };
+
+  const handleDeleteFootage = async (clip) => {
+    if (!window.confirm(`Permanently delete "${clip.name}"? This cannot be undone.`)) return;
+    try {
+      await deleteFootageClip(match.id, clip.id);
+      setClips((previousClips) => previousClips
+        .filter((savedClip) => savedClip.id !== clip.id)
+        .map((savedClip, position) => ({ ...savedClip, position })));
+      setClipsError('');
+    } catch (error) {
+      setClipsError(error instanceof Error ? error.message : 'The clip could not be deleted.');
     }
-    const url = URL.createObjectURL(selectedFootage);
-    setFootageUrl(url);
-    return () => URL.revokeObjectURL(url);
-  }, [selectedFootage]);
+  };
+
+  const handleClipDrop = async (sourceId, targetId) => {
+    if (!sourceId || sourceId === targetId) return;
+    const reorderedClips = [...clips];
+    const sourceIndex = reorderedClips.findIndex((clip) => clip.id === sourceId);
+    const targetIndex = reorderedClips.findIndex((clip) => clip.id === targetId);
+    if (sourceIndex < 0 || targetIndex < 0) return;
+    const [movedClip] = reorderedClips.splice(sourceIndex, 1);
+    reorderedClips.splice(targetIndex, 0, movedClip);
+    const positionedClips = reorderedClips.map((clip, position) => ({ ...clip, position }));
+    try {
+      await reorderFootageClips(match.id, positionedClips.map((clip) => clip.id));
+      setClips(positionedClips);
+      setClipsError('');
+    } catch (error) {
+      setClipsError(error instanceof Error ? error.message : 'The clips could not be reordered.');
+    }
+  };
+
+  const handleClipDragStart = (event, clipId) => {
+    setDraggedClipId(clipId);
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('text/plain', clipId);
+  };
+
+  const handleClipDragOver = (event, clipId) => {
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+    setDropTargetId(clipId);
+  };
+
+  const handleClipDragEnd = () => {
+    setDraggedClipId(null);
+    setDropTargetId(null);
+  };
+
+  const handleClipDropEvent = (event, targetId) => {
+    event.preventDefault();
+    const sourceId = event.dataTransfer.getData('text/plain') || draggedClipId;
+    handleClipDragEnd();
+    void handleClipDrop(sourceId, targetId);
+  };
 
   return (
     <>
@@ -522,23 +741,59 @@ function MatchDetailPage({
             </div>
           </section>
           <section className="match-resource-card footage-page-card" aria-label="Game footage">
-            {selectedFootage ? (
-              <div className="footage-video-panel">
-                <video className="footage-video" src={footageUrl || undefined} controls>
-                  Your browser does not support video playback.
-                </video>
-                <div className="footage-video-details">
-                  <span>{selectedFootage.name}</span>
-                  <button type="button" className="btn btn-secondary" onClick={() => setShowUploadDialog(true)}>
-                    Replace Footage
+            {clipsError && clipStatus !== 'error' && (
+              <p className="storage-error" role="alert">{clipsError}</p>
+            )}
+            {clipStatus === 'loading' && <p className="subtitle">Loading footage clips...</p>}
+            {clipStatus === 'error' && (
+              <div className="footage-load-error" role="alert">
+                <p>{clipsError}</p>
+                <button type="button" className="btn btn-secondary" onClick={() => setClipLoadVersion((version) => version + 1)}>
+                  Try Again
+                </button>
+              </div>
+            )}
+            {clipStatus === 'ready' && clips.length > 0 && (
+              <div className="footage-collection">
+                <div className="footage-collection-heading">
+                  <div>
+                    <h2>Game Clips</h2>
+                    <p>Drag clips to change their order.</p>
+                  </div>
+                  <button type="button" className="btn btn-primary" onClick={() => setShowUploadDialog(true)}>
+                    Add Footage
                   </button>
                 </div>
+                <div className="footage-clip-list">
+                  {clips.map((clip, position) => (
+                    <FootageClipCard
+                      key={clip.id}
+                      clip={clip}
+                      position={position}
+                      isDragging={draggedClipId === clip.id}
+                      isDropTarget={dropTargetId === clip.id && draggedClipId !== clip.id}
+                      onDragStart={handleClipDragStart}
+                      onDragOver={handleClipDragOver}
+                      onDragLeave={(event, clipId) => {
+                        const relatedTarget = event.relatedTarget;
+                        if (!(relatedTarget instanceof Node) || !event.currentTarget.contains(relatedTarget)) {
+                          if (dropTargetId === clipId) setDropTargetId(null);
+                        }
+                      }}
+                      onDrop={handleClipDropEvent}
+                      onDragEnd={handleClipDragEnd}
+                      onRename={handleRenameFootage}
+                      onDelete={handleDeleteFootage}
+                    />
+                  ))}
+                </div>
               </div>
-            ) : (
+            )}
+            {clipStatus === 'ready' && clips.length === 0 && (
               <div className="footage-placeholder">
                 <h2>No Footage Yet</h2>
-                <p>Footage for this match will appear here when you add it.</p>
-                <button type="button" className="btn btn-secondary" onClick={() => setShowUploadDialog(true)}>
+                <p>Add video clips for this match. You can rename, reorder, and delete them later.</p>
+                <button type="button" className="btn btn-primary" onClick={() => setShowUploadDialog(true)}>
                   Add Footage
                 </button>
               </div>
@@ -547,7 +802,7 @@ function MatchDetailPage({
           {showUploadDialog && (
             <FootageUploadDialog
               onClose={() => setShowUploadDialog(false)}
-              onAdd={setSelectedFootage}
+              onAdd={handleAddFootage}
             />
           )}
         </>
@@ -740,6 +995,11 @@ export default function App() {
       setMatchesError('');
       setShowMatchForm(false);
       setEditingMatchId(null);
+      void deleteFootageForMatch(matchId).catch((error) => {
+        setMatchesError(error instanceof Error
+          ? `The match was deleted, but its footage could not be cleared: ${error.message}`
+          : 'The match was deleted, but its footage could not be cleared.');
+      });
       if (parseMatchDetailsPath(path)) navigate('/matches');
       return true;
     } catch (error) {
@@ -978,7 +1238,7 @@ export default function App() {
               <div>
                 <h1>Matches</h1>
                 <p className="subtitle">
-                  Keep your match details together. Footage can be added in a future update.
+                  Keep match details and video clips together for each game.
                 </p>
               </div>
               {!showMatchForm && (
@@ -1035,6 +1295,7 @@ export default function App() {
           activeMatch
             ? (
               <MatchDetailPage
+                key={activeMatch.id}
                 match={activeMatch}
                 view={matchDetailsRoute.view}
                 editing={showMatchForm && editingMatchId === activeMatch.id}
