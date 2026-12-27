@@ -554,6 +554,240 @@ body {
   color: var(--muted);
 }
 
+.match-form-card {
+  padding: 26px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.match-form-heading {
+  margin-bottom: 22px;
+}
+
+.match-form-heading h2 {
+  margin: 0 0 6px;
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+
+.match-form-heading p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.match-form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.match-form-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.match-form-section-title {
+  margin: 0;
+  font-size: 0.94rem;
+  font-weight: 700;
+}
+
+.match-form-subsection {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.match-form-subsection-title {
+  margin: 0;
+  color: var(--text);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.match-detail-highlights {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.field-optional {
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 400;
+}
+
+.match-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.color-input-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 42px;
+}
+
+.color-input {
+  width: 48px;
+  height: 38px;
+  padding: 3px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.color-input:focus-visible {
+  outline: 2px solid var(--brand-red);
+  outline-offset: 2px;
+}
+
+.color-value {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+}
+
+.season-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.summary-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 22px 24px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.summary-label {
+  color: var(--muted);
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.summary-card strong {
+  font-size: 1.8rem;
+  line-height: 1;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+.summary-separator {
+  padding: 0 5px;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.summary-caption {
+  color: var(--muted);
+  font-size: 0.76rem;
+}
+
+.home-recent-section {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.section-heading-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.section-heading-row h2 {
+  margin: 0 0 5px;
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+.match-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.match-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 20px 24px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.match-card h2 {
+  margin: 0 0 6px;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.match-meta {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.84rem;
+}
+
+.match-colors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.match-color {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 0.76rem;
+}
+
+.color-dot {
+  width: 12px;
+  height: 12px;
+  border: 1px solid rgba(17, 19, 24, 0.18);
+  border-radius: 50%;
+}
+
+.match-score {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 1.35rem;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+.score-separator {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.storage-error {
+  margin: 0;
+  padding: 12px 14px;
+  color: #b42318;
+  background: #fef3f2;
+  border: 1px solid #fecdca;
+  border-radius: 8px;
+  font-size: 0.86rem;
+}
+
 /* Auth / Sign Up Page */
 .auth-shell {
   min-height: 100vh;
@@ -954,6 +1188,10 @@ body {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  .season-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .cta-banner {
     flex-direction: column;
     align-items: flex-start;
@@ -974,6 +1212,10 @@ body {
     align-items: flex-start;
   }
 
+  .match-detail-highlights {
+    grid-template-columns: 1fr;
+  }
+
   .footer-inner {
     flex-direction: column;
     align-items: flex-start;
@@ -990,10 +1232,23 @@ body {
   }
 
   .metrics-grid,
+  .season-summary,
   .field-row,
   .role-grid,
   .password-rules {
     grid-template-columns: 1fr;
+  }
+
+  .match-form-card {
+    padding: 20px 16px;
+  }
+
+  .match-card {
+    padding: 16px;
+  }
+
+  .section-heading-row {
+    align-items: flex-start;
   }
 
   .auth-card {
