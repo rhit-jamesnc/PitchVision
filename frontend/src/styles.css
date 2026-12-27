@@ -880,6 +880,56 @@ body {
   color: var(--muted);
 }
 
+/* 404 Not Found */
+.not-found-card {
+  max-width: 480px;
+  text-align: center;
+  padding: 44px 36px;
+}
+
+.not-found-code {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--brand-red);
+  background: var(--brand-red-soft);
+  padding: 5px 12px;
+  border-radius: 999px;
+  margin-bottom: 14px;
+}
+
+.not-found-card h1 {
+  margin: 0 0 10px;
+  font-size: 1.7rem;
+  font-weight: 750;
+  letter-spacing: -0.025em;
+}
+
+.not-found-copy {
+  margin: 0 0 26px;
+  font-size: 0.94rem;
+  color: var(--muted);
+  line-height: 1.55;
+}
+
+.not-found-path {
+  font-family: var(--font-mono);
+  font-size: 0.86rem;
+  color: var(--text);
+  background: var(--surface-muted);
+  padding: 2px 6px;
+  border-radius: 5px;
+  word-break: break-all;
+}
+
+.not-found-actions {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
 /* Focus states */
 .nav-link:focus-visible,
 .brand:focus-visible,

@@ -1,74 +1,115 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import LandingPage from './components/LandingPage.jsx';
 import SignUpPage from './components/SignUpPage.jsx';
 import LoginPage from './components/LoginPage.jsx';
+import NotFoundPage from './components/NotFoundPage.jsx';
 
 const NAV_ITEMS = [
-  { id: 'home', label: 'Home' },
-  { id: 'matches', label: 'Matches' },
-  { id: 'insights', label: 'Insights' },
+  { id: 'home', path: '/home', label: 'Home' },
+  { id: 'matches', path: '/matches', label: 'Matches' },
+  { id: 'insights', path: '/insights', label: 'Insights' },
 ];
 
+const APP_PATHS = {
+  '/home': 'home',
+  '/matches': 'matches',
+  '/insights': 'insights',
+};
+
+const PAGE_TITLES = {
+  '/': 'PitchVision',
+  '/login': 'PitchVision | Log in',
+  '/signup': 'PitchVision | Sign up',
+  '/home': 'PitchVision | Home',
+  '/matches': 'PitchVision | Matches',
+  '/insights': 'PitchVision | Insights',
+};
+
+function normalizePath(rawPath) {
+  if (!rawPath || rawPath === '/') return '/';
+  return rawPath.replace(/\/+$/, '') || '/';
+}
+
 export default function App() {
-  const [view, setView] = useState('landing');
-  const [page, setPage] = useState('home');
+  const [path, setPath] = useState(() => normalizePath(window.location.pathname));
   const [user, setUser] = useState(null);
 
-  if (view === 'landing') {
-    return (
-      <LandingPage
-        onLogin={() => {
-          window.scrollTo({ top: 0 });
-          setView('login');
-        }}
-        onSignUp={() => {
-          window.scrollTo({ top: 0 });
-          setView('signup');
-        }}
-      />
-    );
-  }
+  const navigate = useCallback((to, { replace = false } = {}) => {
+    const nextPath = normalizePath(to);
+    if (window.location.pathname !== nextPath || window.location.hash) {
+      const method = replace ? 'replaceState' : 'pushState';
+      window.history[method](null, '', nextPath);
+    }
+    setPath(nextPath);
+    window.scrollTo({ top: 0 });
+  }, []);
 
-  if (view === 'login') {
+  useEffect(() => {
+    const handlePopState = () => {
+      setPath(normalizePath(window.location.pathname));
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  useEffect(() => {
+    document.title = PAGE_TITLES[path] ?? 'PitchVision | Page not found';
+  }, [path]);
+
+  const activeAppPage = APP_PATHS[path];
+
+  if (path === '/login') {
     return (
       <LoginPage
-        onBack={() => {
-          window.scrollTo({ top: 0 });
-          setView('landing');
-        }}
-        onSignUp={() => {
-          window.scrollTo({ top: 0 });
-          setView('signup');
-        }}
+        onBack={() => navigate('/')}
+        onSignUp={() => navigate('/signup')}
         onComplete={(account) => {
           setUser(account);
-          setPage('home');
-          setView('app');
+          navigate('/home');
         }}
       />
     );
   }
 
-  if (view === 'signup') {
+  if (path === '/signup') {
     return (
       <SignUpPage
-        onBack={() => {
-          window.scrollTo({ top: 0 });
-          setView('landing');
-        }}
-        onLogin={() => {
-          window.scrollTo({ top: 0 });
-          setView('login');
-        }}
+        onBack={() => navigate('/')}
+        onLogin={() => navigate('/login')}
         onComplete={(account) => {
           setUser(account);
-          setPage('home');
-          setView('app');
+          navigate('/home');
         }}
       />
     );
   }
 
+  if (path === '/') {
+    return (
+      <LandingPage
+        onLogin={() => navigate('/login')}
+        onSignUp={() => navigate('/signup')}
+      />
+    );
+  }
+
+  if (!activeAppPage) {
+    return (
+      <NotFoundPage
+        path={path}
+        onGoHome={() => navigate(user ? '/home' : '/')}
+        onGoBack={() => {
+          if (window.history.length > 1) {
+            window.history.back();
+          } else {
+            navigate(user ? '/home' : '/');
+          }
+        }}
+      />
+    );
+  }
+
+  const page = activeAppPage;
   const displayName = user
     ? [user.firstName, user.lastName].filter(Boolean).join(' ')
     : 'Account';
@@ -83,7 +124,7 @@ export default function App() {
         <button
           type="button"
           className="brand"
-          onClick={() => setPage('home')}
+          onClick={() => navigate('/home')}
           aria-label="PitchVision Home"
         >
           <img
@@ -100,7 +141,7 @@ export default function App() {
               type="button"
               className={`nav-link ${page === item.id ? 'active' : ''}`}
               aria-current={page === item.id ? 'page' : undefined}
-              onClick={() => setPage(item.id)}
+              onClick={() => navigate(item.path)}
             >
               {item.label}
             </button>
@@ -117,7 +158,7 @@ export default function App() {
             className="btn btn-ghost btn-sm"
             onClick={() => {
               setUser(null);
-              setView('landing');
+              navigate('/');
             }}
           >
             Log out
@@ -229,7 +270,7 @@ export default function App() {
                 <button
                   type="button"
                   className="btn btn-secondary"
-                  onClick={() => setPage('home')}
+                  onClick={() => navigate('/home')}
                 >
                   Back to Home
                 </button>
@@ -275,7 +316,7 @@ export default function App() {
                 <button
                   type="button"
                   className="btn btn-secondary"
-                  onClick={() => setPage('home')}
+                  onClick={() => navigate('/home')}
                 >
                   Back to Home
                 </button>
