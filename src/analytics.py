@@ -79,3 +79,77 @@ def calculate_expected_goals(
     
     final_xg = max(0.0001, min(0.95, raw_xg * bp_multiplier * pt_multiplier))
     return float(final_xg)
+
+def calculate_dribble_space_score(carrier_pos, opponent_positions, pitch_bounds=(105.0, 68.0)):
+    """
+    Calculates a normalized score (0.0 to 1.0) representing whether a ball carrier 
+    should hold/dribble based on their controlled Voronoi cell area relative to max expected area.
+    """
+    carrier_pos = np.asarray(carrier_pos, dtype=float).reshape(2)
+    opponent_positions = np.asarray(opponent_positions, dtype=float)
+    opponents = opponent_positions.reshape(-1, 2) if opponent_positions.size > 0 else np.empty((0, 2), dtype=float)
+
+    length, width = pitch_bounds
+    if length <= 0.0 or width <= 0.0:
+        return 0.0
+
+    # Start with the full pitch rectangle (CCW order) and clip it against the
+    # perpendicular bisector half-plane of each opponent: (x - mid) · normal <= 0.
+    # This yields the exact Voronoi cell of the carrier intersected with the pitch.
+    polygon = np.array([
+        [0.0, 0.0],
+        [length, 0.0],
+        [length, width],
+        [0.0, width],
+    ], dtype=float)
+
+    for opponent in opponents:
+        diff = opponent - carrier_pos
+        dist = float(np.linalg.norm(diff))
+        if dist == 0.0:
+            return 0.0
+        normal = diff / dist
+        midpoint = 0.5 * (carrier_pos + opponent)
+        polygon = _clip_polygon_half_plane(polygon, midpoint, normal)
+        if len(polygon) < 3:
+            break
+
+    cell_area = _polygon_area(polygon) if len(polygon) >= 3 else 0.0
+
+    # Normalize score: Assume a great open dribbling space cell is ~150 sq meters max
+    max_expected_area = 150.0
+    score = min(1.0, max(0.0, cell_area / max_expected_area))
+    return float(score)
+
+def _clip_polygon_half_plane(polygon, point, normal, eps=1e-12):
+    """Clips a convex 2D polygon to the half-plane (x - point) · normal <= 0."""
+    if len(polygon) == 0:
+        return polygon
+
+    clipped = []
+    n = len(polygon)
+    for i in range(n):
+        a = polygon[i]
+        b = polygon[(i + 1) % n]
+        da = float(np.dot(a - point, normal))
+        db = float(np.dot(b - point, normal))
+        a_inside = da <= eps
+        b_inside = db <= eps
+
+        if a_inside and b_inside:
+            clipped.append(b)
+        elif a_inside and not b_inside:
+            t = min(1.0, max(0.0, da / (da - db)))
+            clipped.append(a + t * (b - a))
+        elif not a_inside and b_inside:
+            t = min(1.0, max(0.0, da / (da - db)))
+            clipped.append(a + t * (b - a))
+            clipped.append(b)
+
+    return np.array(clipped, dtype=float) if clipped else np.empty((0, 2), dtype=float)
+
+def _polygon_area(polygon):
+    """Calculates the area of a 2D polygon using the Shoelace formula."""
+    x = polygon[:, 0]
+    y = polygon[:, 1]
+    return 0.5 * np.abs(np.dot(x, np.roll(y, 1)) - np.dot(y, np.roll(x, 1)))
