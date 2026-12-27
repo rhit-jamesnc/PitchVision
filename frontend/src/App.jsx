@@ -62,7 +62,7 @@ function formatMatchDateTime(dateTime) {
   })}`;
 }
 
-function MatchForm({ initialMatch, onCancel, onSave }) {
+function MatchForm({ initialMatch, onCancel, onSave, onDelete }) {
   const [opponent, setOpponent] = useState(() => initialMatch?.opponent ?? '');
   const [teamScore, setTeamScore] = useState(() => String(initialMatch?.teamScore ?? ''));
   const [opponentScore, setOpponentScore] = useState(() => String(initialMatch?.opponentScore ?? ''));
@@ -115,6 +115,11 @@ function MatchForm({ initialMatch, onCancel, onSave }) {
       opponentColor,
     });
     if (!saved) setSaveError('The match could not be saved. Please try again.');
+  };
+
+  const handleDelete = () => {
+    if (!window.confirm(`Delete the match against ${initialMatch.opponent}? This cannot be undone.`)) return;
+    if (!onDelete(initialMatch.id)) setSaveError('The match could not be deleted. Please try again.');
   };
 
   return (
@@ -280,6 +285,11 @@ function MatchForm({ initialMatch, onCancel, onSave }) {
         </section>
         {saveError && <p className="field-error" role="alert">{saveError}</p>}
         <div className="match-form-actions">
+          {initialMatch && (
+            <button type="button" className="btn btn-danger" onClick={handleDelete}>
+              Delete Match
+            </button>
+          )}
           <button type="button" className="btn btn-secondary" onClick={onCancel}>Cancel</button>
           <button type="submit" className="btn btn-primary">
             {initialMatch ? 'Save Changes' : 'Create Match'}
@@ -358,6 +368,7 @@ function MatchDetailPage({
   onEdit,
   onCancelEdit,
   onSave,
+  onDelete,
 }) {
   const isFootagePage = view === 'footage';
 
@@ -425,6 +436,7 @@ function MatchDetailPage({
               initialMatch={match}
               onCancel={onCancelEdit}
               onSave={onSave}
+              onDelete={onDelete}
             />
           )}
 
@@ -578,6 +590,22 @@ export default function App() {
       return false;
     }
   }, [matches]);
+
+  const deleteMatch = useCallback((matchId) => {
+    const updatedMatches = matches.filter((match) => match.id !== matchId);
+    if (updatedMatches.length === matches.length) return false;
+    try {
+      window.localStorage.setItem(MATCHES_STORAGE_KEY, JSON.stringify(updatedMatches));
+      setMatches(updatedMatches);
+      setMatchesError('');
+      setShowMatchForm(false);
+      setEditingMatchId(null);
+      if (parseMatchDetailsPath(path)) navigate('/matches');
+      return true;
+    } catch (error) {
+      return false;
+    }
+  }, [matches, navigate, path]);
 
   const matchDetailsRoute = parseMatchDetailsPath(path);
   const matchDetailsId = matchDetailsRoute?.id ?? null;
@@ -835,6 +863,7 @@ export default function App() {
                   setEditingMatchId(null);
                 }}
                 onSave={saveMatch}
+                onDelete={deleteMatch}
               />
             )}
             {!matchesLoaded && <p className="subtitle">Loading matches…</p>}
@@ -883,6 +912,7 @@ export default function App() {
                   setEditingMatchId(null);
                 }}
                 onSave={saveMatch}
+                onDelete={deleteMatch}
               />
             )
             : <p className="subtitle">Loading match...</p>

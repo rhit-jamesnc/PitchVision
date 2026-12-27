@@ -195,6 +195,17 @@ body {
   background: var(--surface-muted);
 }
 
+.btn-danger {
+  background: var(--surface);
+  color: #b42318;
+  border-color: #e7b6b2;
+  margin-right: auto;
+}
+
+.btn-danger:hover:not(:disabled) {
+  background: #fff5f4;
+}
+
 .btn-ghost {
   background: transparent;
   color: var(--text);
