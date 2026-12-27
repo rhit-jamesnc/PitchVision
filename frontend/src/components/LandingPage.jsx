@@ -269,7 +269,6 @@ export default function LandingPage({ onLogin, onSignUp }) {
         <div className="footer-inner">
           <div className="footer-brand">
             <img src="/PitchVisionLogo.png" alt="PitchVision" className="footer-logo" />
-            <span>© 2026 PitchVision</span>
           </div>
           <div className="footer-links">
             <a href="#features">Features</a>

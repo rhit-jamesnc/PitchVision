@@ -483,6 +483,7 @@ body {
   margin: 0 auto;
   padding: 24px;
   display: flex;
+  flex-direction: row;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
@@ -503,6 +504,7 @@ body {
 }
 
 .footer-links {
+  text-align: right;
   display: flex;
   gap: 18px;
 }
@@ -1819,7 +1821,7 @@ body {
   }
 
   .footer-inner {
-    flex-direction: column;
+    flex-direction: row;
     align-items: flex-start;
   }
 }
