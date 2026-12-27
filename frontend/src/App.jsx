@@ -455,6 +455,12 @@ export default function App() {
   const initials = user
     ? `${user.firstName?.[0] ?? ''}${user.lastName?.[0] ?? ''}`.toUpperCase() || 'U'
     : 'U';
+  const goalsScored = matches.reduce((total, match) => total + match.teamScore, 0);
+  const goalsAllowed = matches.reduce((total, match) => total + match.opponentScore, 0);
+  const goalDifferential = goalsScored - goalsAllowed;
+  const wins = matches.filter((match) => match.teamScore > match.opponentScore).length;
+  const draws = matches.filter((match) => match.teamScore === match.opponentScore).length;
+  const losses = matches.filter((match) => match.teamScore < match.opponentScore).length;
 
   return (
     <div className="app-shell">
@@ -521,24 +527,33 @@ export default function App() {
             {matchesLoaded && matches.length > 0 ? (
               <>
                 <section className="season-summary" aria-label="Season summary">
-                  <article className="summary-card">
+                  <article className="summary-card summary-card-wide">
                     <span className="summary-label">Matches</span>
                     <strong>{matches.length}</strong>
                   </article>
-                  <article className="summary-card">
+                  <article className="summary-card summary-card-wide">
                     <span className="summary-label">Record</span>
                     <strong>
-                      {matches.filter((match) => match.teamScore > match.opponentScore).length}
+                      {wins}
                       <span className="summary-separator">-</span>
-                      {matches.filter((match) => match.teamScore === match.opponentScore).length}
+                      {draws}
                       <span className="summary-separator">-</span>
-                      {matches.filter((match) => match.teamScore < match.opponentScore).length}
+                      {losses}
                     </strong>
                     <span className="summary-caption">W - D - L</span>
                   </article>
-                  <article className="summary-card">
-                    <span className="summary-label">Goals scored</span>
-                    <strong>{matches.reduce((total, match) => total + match.teamScore, 0)}</strong>
+                  <article className="summary-card summary-goal-card">
+                    <span className="summary-label">Goals Scored</span>
+                    <strong>{goalsScored}</strong>
+                  </article>
+                  <article className="summary-card summary-goal-card">
+                    <span className="summary-label">Goals Allowed</span>
+                    <strong>{goalsAllowed}</strong>
+                  </article>
+                  <article className="summary-card summary-goal-card">
+                    <span className="summary-label">Goal Differential</span>
+                    <strong>{goalDifferential > 0 ? `+${goalDifferential}` : goalDifferential}</strong>
+                    <span className="summary-caption">Scored - Allowed</span>
                   </article>
                 </section>
                 <section className="home-recent-section" aria-labelledby="recent-matches-title">
