@@ -1,6 +1,7 @@
 const DATABASE_NAME = 'pitchvision-footage';
 const DATABASE_VERSION = 1;
 const CLIP_STORE = 'clips';
+const THUMBNAIL_VERSION = 2;
 
 let databasePromise;
 
@@ -84,6 +85,7 @@ export function addFootageClip(matchId, file, thumbnail) {
     name: file.name,
     file,
     thumbnail,
+    thumbnailVersion: THUMBNAIL_VERSION,
     position: 0,
   };
 
@@ -159,11 +161,34 @@ export function reorderFootageClips(matchId, clipIds) {
   });
 }
 
+export async function refreshFootageThumbnail(matchId, clip) {
+  if (clip.thumbnailVersion === THUMBNAIL_VERSION) return clip;
+
+  const thumbnail = await createFootageThumbnail(clip.file);
+  return runTransaction('readwrite', (store, transaction, setResult, fail) => {
+    const request = store.get(clip.id);
+    request.onsuccess = () => {
+      if (!request.result || request.result.matchId !== matchId) {
+        fail(new Error('That footage clip could not be found.'));
+        return;
+      }
+      const updatedClip = {
+        ...request.result,
+        thumbnail,
+        thumbnailVersion: THUMBNAIL_VERSION,
+      };
+      store.put(updatedClip);
+      setResult(updatedClip);
+    };
+  });
+}
+
 export function createFootageThumbnail(file) {
   return new Promise((resolve) => {
     const url = URL.createObjectURL(file);
     const video = document.createElement('video');
     let isFinished = false;
+    let isWaitingForPreviewSeek = false;
     let timeoutId;
 
     const finish = (thumbnail) => {
@@ -177,29 +202,50 @@ export function createFootageThumbnail(file) {
     };
 
     video.muted = true;
-    video.preload = 'metadata';
+    video.preload = 'auto';
     video.playsInline = true;
-    video.addEventListener('loadeddata', () => {
-      try {
-        if (!video.videoWidth || !video.videoHeight) {
+    const captureFrame = () => {
+      requestAnimationFrame(() => {
+        try {
+          if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return;
+          if (!video.videoWidth || !video.videoHeight) {
+            finish(null);
+            return;
+          }
+          const scale = Math.min(1, 480 / video.videoWidth, 270 / video.videoHeight);
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.round(video.videoWidth * scale);
+          canvas.height = Math.round(video.videoHeight * scale);
+          const context = canvas.getContext('2d');
+          if (!context) {
+            finish(null);
+            return;
+          }
+          context.drawImage(video, 0, 0, canvas.width, canvas.height);
+          finish(canvas.toDataURL('image/jpeg', 0.78));
+        } catch (error) {
           finish(null);
-          return;
         }
-        const scale = Math.min(1, 480 / video.videoWidth, 270 / video.videoHeight);
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.round(video.videoWidth * scale);
-        canvas.height = Math.round(video.videoHeight * scale);
-        const context = canvas.getContext('2d');
-        if (!context) {
-          finish(null);
-          return;
+      });
+    };
+    video.addEventListener('loadedmetadata', () => {
+      if (Number.isFinite(video.duration) && video.duration > 0) {
+        const previewTime = Math.min(0.1, video.duration / 2);
+        if (previewTime > 0) {
+          isWaitingForPreviewSeek = true;
+          video.currentTime = previewTime;
         }
-        context.drawImage(video, 0, 0, canvas.width, canvas.height);
-        finish(canvas.toDataURL('image/jpeg', 0.78));
-      } catch (error) {
-        finish(null);
       }
     }, { once: true });
+    video.addEventListener('seeked', () => {
+      isWaitingForPreviewSeek = false;
+      captureFrame();
+    }, { once: true });
+    const handleFrameDataAvailable = () => {
+      if (!isWaitingForPreviewSeek) captureFrame();
+    };
+    video.addEventListener('loadeddata', handleFrameDataAvailable);
+    video.addEventListener('canplay', handleFrameDataAvailable);
     video.addEventListener('error', () => finish(null), { once: true });
     timeoutId = setTimeout(() => finish(null), 8000);
     video.src = url;

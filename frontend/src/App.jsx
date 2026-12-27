@@ -9,6 +9,7 @@ import {
   deleteFootageClip,
   deleteFootageForMatch,
   getFootageClips,
+  refreshFootageThumbnail,
   renameFootageClip,
   reorderFootageClips,
 } from './footageStorage.js';
@@ -636,6 +637,20 @@ function MatchDetailPage({
         if (!isCurrent) return;
         setClips(savedClips);
         setClipStatus('ready');
+        savedClips.reduce((refreshing, clip) => refreshing.then(async () => {
+          if (!isCurrent) return;
+          try {
+            const refreshedClip = await refreshFootageThumbnail(match.id, clip);
+            if (!isCurrent || refreshedClip === clip) return;
+            setClips((currentClips) => currentClips.map((currentClip) => (
+              currentClip.id === refreshedClip.id ? refreshedClip : currentClip
+            )));
+          } catch (error) {
+            if (isCurrent) {
+              setClipsError(error instanceof Error ? error.message : 'A footage preview could not be updated.');
+            }
+          }
+        }), Promise.resolve());
       })
       .catch((error) => {
         if (!isCurrent) return;
