@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import LandingPage from './components/LandingPage.jsx';
 import SignUpPage from './components/SignUpPage.jsx';
+import LoginPage from './components/LoginPage.jsx';
 
 const NAV_ITEMS = [
   { id: 'home', label: 'Home' },
@@ -17,12 +18,32 @@ export default function App() {
     return (
       <LandingPage
         onLogin={() => {
-          setPage('home');
-          setView('app');
+          window.scrollTo({ top: 0 });
+          setView('login');
         }}
         onSignUp={() => {
           window.scrollTo({ top: 0 });
           setView('signup');
+        }}
+      />
+    );
+  }
+
+  if (view === 'login') {
+    return (
+      <LoginPage
+        onBack={() => {
+          window.scrollTo({ top: 0 });
+          setView('landing');
+        }}
+        onSignUp={() => {
+          window.scrollTo({ top: 0 });
+          setView('signup');
+        }}
+        onComplete={(account) => {
+          setUser(account);
+          setPage('home');
+          setView('app');
         }}
       />
     );
@@ -36,8 +57,8 @@ export default function App() {
           setView('landing');
         }}
         onLogin={() => {
-          setPage('home');
-          setView('app');
+          window.scrollTo({ top: 0 });
+          setView('login');
         }}
         onComplete={(account) => {
           setUser(account);
@@ -48,10 +69,12 @@ export default function App() {
     );
   }
 
-  const displayName = user ? `${user.firstName} ${user.lastName}` : 'Account';
-  const greetingName = user ? `, ${user.firstName}` : '';
+  const displayName = user
+    ? [user.firstName, user.lastName].filter(Boolean).join(' ')
+    : 'Account';
+  const greetingName = user?.firstName ? `, ${user.firstName}` : '';
   const initials = user
-    ? `${user.firstName[0] ?? ''}${user.lastName[0] ?? ''}`.toUpperCase() || 'U'
+    ? `${user.firstName?.[0] ?? ''}${user.lastName?.[0] ?? ''}`.toUpperCase() || 'U'
     : 'U';
 
   return (
