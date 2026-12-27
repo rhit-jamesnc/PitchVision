@@ -32,6 +32,11 @@ function normalizePath(rawPath) {
   return rawPath.replace(/\/+$/, '') || '/';
 }
 
+function parseMatchDetailsPath(path) {
+  const route = path.match(/^\/matches\/([^/]+)(?:\/(footage))?$/);
+  return route ? { id: route[1], view: route[2] ?? 'analytics' } : null;
+}
+
 function getLocalDateValue() {
   const now = new Date();
   const year = now.getFullYear();
@@ -285,7 +290,7 @@ function MatchForm({ initialMatch, onCancel, onSave }) {
   );
 }
 
-function MatchList({ matches, onEdit }) {
+function MatchList({ matches, onAnalyze, onEdit }) {
   return (
     <section className="match-list" aria-label="Your matches">
       {matches.map((match) => (
@@ -316,6 +321,16 @@ function MatchList({ matches, onEdit }) {
               <span className="score-separator">-</span>
               <span>{match.opponentScore}</span>
             </div>
+            {onAnalyze && (
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                aria-label={`Analyze ${match.opponent} match`}
+                onClick={() => onAnalyze(match)}
+              >
+                Analyze
+              </button>
+            )}
             {onEdit && (
               <button
                 type="button"
@@ -330,6 +345,151 @@ function MatchList({ matches, onEdit }) {
         </article>
       ))}
     </section>
+  );
+}
+
+function MatchDetailPage({
+  match,
+  view,
+  editing,
+  onBack,
+  onViewFootage,
+  onBackToAnalysis,
+  onEdit,
+  onCancelEdit,
+  onSave,
+}) {
+  const isFootagePage = view === 'footage';
+
+  return (
+    <>
+      <nav className="match-breadcrumb" aria-label="Breadcrumb">
+        <button type="button" onClick={onBack}>Matches</button>
+        <span aria-hidden="true">/</span>
+        {isFootagePage ? (
+          <>
+            <button type="button" onClick={onBackToAnalysis}>{match.opponent}</button>
+            <span aria-hidden="true">/</span>
+            <span aria-current="page">Game Footage</span>
+          </>
+        ) : (
+          <span aria-current="page">{match.opponent}</span>
+        )}
+      </nav>
+
+      {isFootagePage ? (
+        <>
+          <section className="page-header">
+            <div>
+              <h1>Game Footage</h1>
+              <p className="subtitle">View footage for {match.opponent}.</p>
+            </div>
+          </section>
+          <section className="match-resource-card footage-page-card" aria-label="Game footage">
+            <div className="footage-placeholder">
+              <h2>No Footage Yet</h2>
+              <p>Footage for this match will appear here when upload is available.</p>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled
+                title="Footage upload is coming soon"
+              >
+                Add Footage
+              </button>
+            </div>
+          </section>
+        </>
+      ) : (
+        <>
+          <section className="page-header">
+            <div>
+              <h1 className="match-detail-title">{match.opponent}</h1>
+              <p className="subtitle">Match details and game analytics.</p>
+            </div>
+            {!editing && (
+              <div className="match-detail-actions">
+                <button type="button" className="btn btn-secondary" onClick={onEdit}>
+                  Edit Match Details
+                </button>
+                <button type="button" className="btn btn-primary" onClick={onViewFootage}>
+                  View Footage
+                </button>
+              </div>
+            )}
+          </section>
+
+          {editing && (
+            <MatchForm
+              key={match.id}
+              initialMatch={match}
+              onCancel={onCancelEdit}
+              onSave={onSave}
+            />
+          )}
+
+          <section className="match-detail-overview" aria-label="Match details">
+            <div className="match-detail-result">
+              <span className="summary-label">Final Score</span>
+              <div className="match-score" aria-label={`Final score: ${match.teamScore} to ${match.opponentScore}`}>
+                <span>{match.teamScore}</span>
+                <span className="score-separator">-</span>
+                <span>{match.opponentScore}</span>
+              </div>
+            </div>
+            <dl className="match-detail-facts">
+              <div>
+                <dt>Location</dt>
+                <dd>{match.location === 'away' ? 'Away' : 'Home'}</dd>
+              </div>
+              <div>
+                <dt>Date and Time</dt>
+                <dd>{match.dateTime ? formatMatchDateTime(match.dateTime) : 'Not set'}</dd>
+              </div>
+              <div>
+                <dt>Competition</dt>
+                <dd>{match.competition || 'Not set'}</dd>
+              </div>
+            </dl>
+            <div className="match-colors" aria-label="Jersey colors">
+              <span className="match-color">
+                <span className="color-dot" style={{ backgroundColor: match.teamColor }} />
+                Your team
+              </span>
+              <span className="match-color">
+                <span className="color-dot" style={{ backgroundColor: match.opponentColor }} />
+                {match.opponent}
+              </span>
+            </div>
+          </section>
+
+          {!editing && (
+            <section className="match-resource-card match-analytics-card" aria-labelledby="game-analytics-title">
+              <div className="section-heading-row">
+                <h2 id="game-analytics-title">Game Analytics</h2>
+              </div>
+              <div className="analytics-metrics-grid">
+                <article className="analytics-metric-card">
+                  <span className="analytics-metric-label">Expected Goals (xG)</span>
+                  <strong>0.00</strong>
+                </article>
+                <article className="analytics-metric-card">
+                  <span className="analytics-metric-label">Expected Pass Completion (xPC)</span>
+                  <strong>0%</strong>
+                </article>
+                <article className="analytics-metric-card">
+                  <span className="analytics-metric-label">Decision Quality Score (DQS)</span>
+                  <strong>0</strong>
+                </article>
+              </div>
+              <p className="analytics-footnote">
+                Analytics will populate after this match's footage is analyzed.
+              </p>
+            </section>
+          )}
+        </>
+      )}
+    </>
   );
 }
 
@@ -361,8 +521,12 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    document.title = PAGE_TITLES[path] ?? 'PitchVision | Page not found';
-  }, [path]);
+    const matchRoute = parseMatchDetailsPath(path);
+    const match = matchRoute ? matches.find((item) => item.id === matchRoute.id) : null;
+    document.title = match
+      ? `PitchVision | ${match.opponent}${matchRoute.view === 'footage' ? ' | Game Footage' : ''}`
+      : PAGE_TITLES[path] ?? 'PitchVision | Page not found';
+  }, [path, matches]);
 
   useEffect(() => {
     try {
@@ -415,7 +579,12 @@ export default function App() {
     }
   }, [matches]);
 
-  const activeAppPage = APP_PATHS[path];
+  const matchDetailsRoute = parseMatchDetailsPath(path);
+  const matchDetailsId = matchDetailsRoute?.id ?? null;
+  const activeMatch = matchDetailsId
+    ? matches.find((match) => match.id === matchDetailsId)
+    : null;
+  const activeAppPage = matchDetailsId ? 'match-detail' : APP_PATHS[path];
 
   if (path === '/login') {
     return (
@@ -468,7 +637,18 @@ export default function App() {
     );
   }
 
+  if (matchDetailsId && matchesLoaded && !activeMatch) {
+    return (
+      <NotFoundPage
+        path={path}
+        onGoHome={() => navigate('/home')}
+        onGoBack={() => navigate('/matches')}
+      />
+    );
+  }
+
   const page = activeAppPage;
+  const navPage = page === 'match-detail' ? 'matches' : page;
   const displayName = user
     ? [user.firstName, user.lastName].filter(Boolean).join(' ')
     : 'Account';
@@ -483,6 +663,11 @@ export default function App() {
   const draws = matches.filter((match) => match.teamScore === match.opponentScore).length;
   const losses = matches.filter((match) => match.teamScore < match.opponentScore).length;
   const matchesForList = matches.filter((match) => match.id !== editingMatchId);
+  const openMatchDetails = (match) => {
+    setShowMatchForm(false);
+    setEditingMatchId(null);
+    navigate(`/matches/${match.id}`);
+  };
 
   return (
     <div className="app-shell">
@@ -505,8 +690,8 @@ export default function App() {
             <button
               key={item.id}
               type="button"
-              className={`nav-link ${page === item.id ? 'active' : ''}`}
-              aria-current={page === item.id ? 'page' : undefined}
+              className={`nav-link ${navPage === item.id ? 'active' : ''}`}
+              aria-current={navPage === item.id ? 'page' : undefined}
               onClick={() => navigate(item.path)}
             >
               {item.label}
@@ -592,7 +777,7 @@ export default function App() {
                       View all matches
                     </button>
                   </div>
-                  <MatchList matches={matches.slice(0, 3)} />
+                  <MatchList matches={matches.slice(0, 3)} onAnalyze={openMatchDetails} />
                 </section>
               </>
             ) : matchesLoaded && (
@@ -657,10 +842,11 @@ export default function App() {
               ? (
                 <MatchList
                   matches={matchesForList}
-                  onEdit={(match) => {
+                  onAnalyze={!showMatchForm ? openMatchDetails : undefined}
+                  onEdit={!showMatchForm ? (match) => {
                     setEditingMatchId(match.id);
                     setShowMatchForm(true);
-                  }}
+                  } : undefined}
                 />
               )
               : matchesLoaded && matches.length === 0 && !showMatchForm && (
@@ -672,6 +858,34 @@ export default function App() {
                 </section>
               )}
           </>
+        )}
+
+        {page === 'match-detail' && (
+          activeMatch
+            ? (
+              <MatchDetailPage
+                match={activeMatch}
+                view={matchDetailsRoute.view}
+                editing={showMatchForm && editingMatchId === activeMatch.id}
+                onBack={() => {
+                  setShowMatchForm(false);
+                  setEditingMatchId(null);
+                  navigate('/matches');
+                }}
+                onViewFootage={() => navigate(`/matches/${activeMatch.id}/footage`)}
+                onBackToAnalysis={() => navigate(`/matches/${activeMatch.id}`)}
+                onEdit={() => {
+                  setEditingMatchId(activeMatch.id);
+                  setShowMatchForm(true);
+                }}
+                onCancelEdit={() => {
+                  setShowMatchForm(false);
+                  setEditingMatchId(null);
+                }}
+                onSave={saveMatch}
+              />
+            )
+            : <p className="subtitle">Loading match...</p>
         )}
 
         {page === 'insights' && (
