@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import LandingPage from './components/LandingPage.jsx';
+import SignUpPage from './components/SignUpPage.jsx';
 
 const NAV_ITEMS = [
   { id: 'home', label: 'Home' },
@@ -8,19 +9,50 @@ const NAV_ITEMS = [
 ];
 
 export default function App() {
-  const [signedIn, setSignedIn] = useState(false);
+  const [view, setView] = useState('landing');
   const [page, setPage] = useState('home');
+  const [user, setUser] = useState(null);
 
-  if (!signedIn) {
+  if (view === 'landing') {
     return (
       <LandingPage
-        onEnterApp={() => {
+        onLogin={() => {
           setPage('home');
-          setSignedIn(true);
+          setView('app');
+        }}
+        onSignUp={() => {
+          window.scrollTo({ top: 0 });
+          setView('signup');
         }}
       />
     );
   }
+
+  if (view === 'signup') {
+    return (
+      <SignUpPage
+        onBack={() => {
+          window.scrollTo({ top: 0 });
+          setView('landing');
+        }}
+        onLogin={() => {
+          setPage('home');
+          setView('app');
+        }}
+        onComplete={(account) => {
+          setUser(account);
+          setPage('home');
+          setView('app');
+        }}
+      />
+    );
+  }
+
+  const displayName = user ? `${user.firstName} ${user.lastName}` : 'Account';
+  const greetingName = user ? `, ${user.firstName}` : '';
+  const initials = user
+    ? `${user.firstName[0] ?? ''}${user.lastName[0] ?? ''}`.toUpperCase() || 'U'
+    : 'U';
 
   return (
     <div className="app-shell">
@@ -54,13 +86,16 @@ export default function App() {
 
         <div className="auth-actions">
           <div className="profile-chip" aria-label="Signed-in account">
-            <span className="avatar" aria-hidden="true">U</span>
-            <span className="profile-name">Account</span>
+            <span className="avatar" aria-hidden="true">{initials}</span>
+            <span className="profile-name">{displayName}</span>
           </div>
           <button
             type="button"
             className="btn btn-ghost btn-sm"
-            onClick={() => setSignedIn(false)}
+            onClick={() => {
+              setUser(null);
+              setView('landing');
+            }}
           >
             Log out
           </button>
@@ -72,7 +107,7 @@ export default function App() {
           <>
             <section className="page-header">
               <div>
-                <h1>Welcome to PitchVision</h1>
+                <h1>Welcome to PitchVision{greetingName}</h1>
                 <p className="subtitle">
                   Your match analytics workspace is ready. Upload footage to get started.
                 </p>
@@ -119,7 +154,7 @@ export default function App() {
                   + Add Your First Match
                 </button>
                 <span className="empty-hint">
-                  Footage upload &amp; authentication will be enabled in an upcoming update.
+                  Footage upload will be enabled in an upcoming update.
                 </span>
               </div>
             </section>

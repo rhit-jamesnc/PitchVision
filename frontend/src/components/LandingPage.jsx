@@ -79,7 +79,7 @@ const METRICS = [
   },
 ];
 
-export default function LandingPage({ onEnterApp }) {
+export default function LandingPage({ onLogin, onSignUp }) {
   return (
     <div className="landing-shell">
       <header className="topbar">
@@ -108,10 +108,10 @@ export default function LandingPage({ onEnterApp }) {
         </nav>
 
         <div className="auth-actions">
-          <button type="button" className="btn btn-ghost" onClick={onEnterApp}>
+          <button type="button" className="btn btn-ghost" onClick={onLogin}>
             Log in
           </button>
-          <button type="button" className="btn btn-primary" onClick={onEnterApp}>
+          <button type="button" className="btn btn-primary" onClick={onSignUp}>
             Sign up
           </button>
         </div>
@@ -128,7 +128,7 @@ export default function LandingPage({ onEnterApp }) {
               and analysts evaluate passing choices, controlled space, and shot quality.
             </p>
             <div className="hero-cta-row">
-              <button type="button" className="btn btn-primary btn-lg" onClick={onEnterApp}>
+              <button type="button" className="btn btn-primary btn-lg" onClick={onSignUp}>
                 Get started free
               </button>
               <a href="#how-it-works" className="btn btn-secondary btn-lg">
@@ -258,7 +258,7 @@ export default function LandingPage({ onEnterApp }) {
               <h2>Ready to analyze your next match?</h2>
               <p>Create your account to start organizing footage and reviewing team decisions.</p>
             </div>
-            <button type="button" className="btn btn-primary btn-lg" onClick={onEnterApp}>
+            <button type="button" className="btn btn-primary btn-lg" onClick={onSignUp}>
               Create free account
             </button>
           </div>
