@@ -745,7 +745,7 @@ export default function App() {
         </div>
       </header>
 
-      <main className="page-main">
+      <main className={`page-main ${page === 'home' ? 'home-page-main' : ''}`}>
         {page === 'home' && (
           <>
             <section className="page-header">
@@ -759,7 +759,7 @@ export default function App() {
 
             {!matchesLoaded && <p className="subtitle">Loading matches...</p>}
             {matchesError && <p className="storage-error" role="alert">{matchesError}</p>}
-            {matchesLoaded && matches.length > 0 ? (
+            {matchesLoaded && (
               <>
                 <section className="season-summary" aria-label="Season summary">
                   <article className="summary-card summary-card-wide">
@@ -805,27 +805,29 @@ export default function App() {
                       View all matches
                     </button>
                   </div>
-                  <MatchList matches={matches.slice(0, 3)} onAnalyze={openMatchDetails} />
+                  {matches.length > 0 ? (
+                    <MatchList matches={matches.slice(0, 3)} onAnalyze={openMatchDetails} />
+                  ) : (
+                    <section className="empty-state" aria-label="No matches yet">
+                      <div className="empty-card">
+                        <h2>Your season starts here</h2>
+                        <p>Create your first match to start tracking results and team performance.</p>
+                        <button
+                          type="button"
+                          className="btn btn-primary"
+                          onClick={() => {
+                            setEditingMatchId(null);
+                            setShowMatchForm(true);
+                            navigate('/matches');
+                          }}
+                        >
+                          + Create Your First Match
+                        </button>
+                      </div>
+                    </section>
+                  )}
                 </section>
               </>
-            ) : matchesLoaded && (
-              <section className="empty-state" aria-label="No matches yet">
-                <div className="empty-card">
-                  <h2>Your season starts here</h2>
-                  <p>Create your first match to start tracking results and team performance.</p>
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    onClick={() => {
-                      setEditingMatchId(null);
-                      setShowMatchForm(true);
-                      navigate('/matches');
-                    }}
-                  >
-                    + Create Your First Match
-                  </button>
-                </div>
-              </section>
             )}
           </>
         )}

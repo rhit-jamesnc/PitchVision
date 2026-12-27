@@ -141,6 +141,11 @@ body {
   flex: 1;
 }
 
+.home-page-main {
+  padding-top: 24px;
+  padding-bottom: 0;
+}
+
 .page-header {
   display: flex;
   align-items: flex-end;
@@ -722,6 +727,15 @@ body {
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+
+.home-recent-section > .empty-state {
+  padding: 12px;
+}
+
+.home-recent-section > .empty-state .empty-card {
+  min-height: 220px;
+  padding: 24px 20px;
 }
 
 .section-heading-row {
@@ -1432,6 +1446,11 @@ body {
 @media (max-width: 520px) {
   .page-main {
     padding: 24px 16px 48px;
+  }
+
+  .home-page-main {
+    padding-top: 16px;
+    padding-bottom: 0;
   }
 
   .brand-logo {
