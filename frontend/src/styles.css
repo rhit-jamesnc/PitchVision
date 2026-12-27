@@ -991,6 +991,59 @@ body {
   backdrop-filter: blur(2px);
 }
 
+.footage-player-dialog {
+  width: min(960px, calc(100vw - 32px));
+  max-width: none;
+  max-height: calc(100vh - 32px);
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: 0 24px 64px rgba(17, 19, 24, 0.24);
+}
+
+.footage-player-dialog::backdrop {
+  background: rgba(17, 19, 24, 0.72);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+}
+
+.footage-player-content {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px;
+}
+
+.footage-player-content .footage-upload-heading h2 {
+  margin: 0 0 6px;
+  overflow-wrap: anywhere;
+  font-size: 1.15rem;
+}
+
+.footage-player-content .footage-upload-heading p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.footage-player-video {
+  display: block;
+  width: 100%;
+  max-height: min(68vh, 680px);
+  background: #111318;
+  border-radius: 10px;
+}
+
+.footage-player-skip-controls {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}
+
 .footage-upload-content {
   display: flex;
   flex-direction: column;
@@ -1128,6 +1181,27 @@ body {
   font-size: 0.84rem;
 }
 
+.footage-collection-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.footage-search-input {
+  width: min(280px, 30vw);
+  min-width: 170px;
+}
+
+.footage-search-empty {
+  margin: 0;
+  padding: 28px 16px;
+  color: var(--muted);
+  text-align: center;
+  background: var(--surface-muted);
+  border: 1px dashed var(--border);
+  border-radius: 10px;
+}
+
 .footage-clip-list {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
@@ -1173,6 +1247,23 @@ body {
   cursor: grabbing;
 }
 
+.footage-clip-preview-button {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  overflow: hidden;
+  background: #111318;
+  border: 0;
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.footage-clip-preview-button:focus-visible {
+  outline: 3px solid rgba(184, 0, 0, 0.48);
+  outline-offset: 3px;
+}
+
 .footage-clip-thumbnail {
   display: block;
   width: 100%;
@@ -1185,9 +1276,33 @@ body {
 .footage-clip-thumbnail-fallback {
   display: grid;
   place-items: center;
+  height: auto;
   color: #ffffff;
   background: #343840;
   font-size: 0.84rem;
+}
+
+.footage-clip-play-icon {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  width: 52px;
+  height: 52px;
+  place-items: center;
+  padding-left: 3px;
+  color: #ffffff;
+  background: rgba(17, 19, 24, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  border-radius: 50%;
+  font-size: 1.1rem;
+  transform: translate(-50%, -50%);
+  transition: background 140ms ease, transform 140ms ease;
+}
+
+.footage-clip-preview-button:hover .footage-clip-play-icon {
+  background: var(--brand-red);
+  transform: translate(-50%, -50%) scale(1.06);
 }
 
 .footage-clip-name {
@@ -1712,6 +1827,21 @@ body {
 @media (max-width: 520px) {
   .page-main {
     padding: 24px 16px 48px;
+  }
+
+  .footage-collection-heading {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .footage-collection-tools {
+    width: 100%;
+  }
+
+  .footage-search-input {
+    width: auto;
+    min-width: 0;
+    flex: 1;
   }
 
   .home-page-main {

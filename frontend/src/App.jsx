@@ -496,6 +496,7 @@ function FootageClipCard({
   position,
   isDragging,
   isDropTarget,
+  onPlay,
   onDragStart,
   onDragOver,
   onDragLeave,
@@ -548,13 +549,21 @@ function FootageClipCard({
         <span aria-hidden="true">⠿</span>
         <span>Clip {position + 1}</span>
       </button>
-      {clip.thumbnail ? (
-        <img className="footage-clip-thumbnail" src={clip.thumbnail} alt={`Preview of ${clip.name}`} />
-      ) : (
-        <div className="footage-clip-thumbnail footage-clip-thumbnail-fallback" role="img" aria-label={`Preview unavailable for ${clip.name}`}>
-          Video Preview
-        </div>
-      )}
+      <button
+        type="button"
+        className="footage-clip-preview-button"
+        aria-label={`Play ${clip.name}`}
+        onClick={() => onPlay(clip)}
+      >
+        {clip.thumbnail ? (
+          <img className="footage-clip-thumbnail" src={clip.thumbnail} alt="" />
+        ) : (
+          <span className="footage-clip-thumbnail footage-clip-thumbnail-fallback">
+            Video Preview
+          </span>
+        )}
+        <span className="footage-clip-play-icon" aria-hidden="true">▶</span>
+      </button>
       {isRenaming ? (
         <form className="footage-clip-rename-form" onSubmit={handleRename}>
           <label className="footage-clip-edit-label" htmlFor={`footage-clip-name-${clip.id}`}>
@@ -606,6 +615,82 @@ function FootageClipCard({
   );
 }
 
+function FootagePlayerDialog({ clip, onClose }) {
+  const dialogRef = useRef(null);
+  const videoRef = useRef(null);
+  const [videoUrl, setVideoUrl] = useState('');
+  const [playbackError, setPlaybackError] = useState('');
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return undefined;
+    dialog.showModal();
+    return () => {
+      if (dialog.open) dialog.close();
+    };
+  }, []);
+
+  useEffect(() => {
+    const url = URL.createObjectURL(clip.file);
+    setVideoUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [clip.file]);
+
+  const skip = (seconds) => {
+    const video = videoRef.current;
+    if (!video) return;
+    const duration = Number.isFinite(video.duration) ? video.duration : Infinity;
+    video.currentTime = Math.max(0, Math.min(duration, video.currentTime + seconds));
+  };
+
+  return (
+    <dialog
+      ref={dialogRef}
+      className="footage-player-dialog"
+      aria-labelledby="footage-player-title"
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+      onClick={(event) => {
+        if (event.target === dialogRef.current) onClose();
+      }}
+    >
+      <div className="footage-player-content">
+        <div className="footage-upload-heading">
+          <div>
+            <h2 id="footage-player-title">{clip.name}</h2>
+            <p>Watch and scrub through this match clip.</p>
+          </div>
+          <button type="button" className="btn btn-ghost btn-sm" aria-label="Close video player" onClick={onClose}>
+            ×
+          </button>
+        </div>
+        <video
+          ref={videoRef}
+          className="footage-player-video"
+          src={videoUrl || undefined}
+          controls
+          autoPlay
+          playsInline
+          preload="metadata"
+          aria-label={`Video player for ${clip.name}`}
+          onError={() => setPlaybackError('This video format could not be played in this browser.')}
+        />
+        <div className="footage-player-skip-controls" aria-label="Video skip controls">
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => skip(-10)}>
+            Rewind 10s
+          </button>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => skip(10)}>
+            Forward 10s
+          </button>
+        </div>
+        {playbackError && <p className="footage-upload-error" role="alert">{playbackError}</p>}
+      </div>
+    </dialog>
+  );
+}
+
 function MatchDetailPage({
   match,
   view,
@@ -620,6 +705,8 @@ function MatchDetailPage({
 }) {
   const isFootagePage = view === 'footage';
   const [showUploadDialog, setShowUploadDialog] = useState(false);
+  const [playingClip, setPlayingClip] = useState(null);
+  const [clipSearch, setClipSearch] = useState('');
   const [clips, setClips] = useState([]);
   const [clipStatus, setClipStatus] = useState('loading');
   const [clipsError, setClipsError] = useState('');
@@ -731,6 +818,11 @@ function MatchDetailPage({
     void handleClipDrop(sourceId, targetId);
   };
 
+  const normalizedClipSearch = clipSearch.trim().toLowerCase();
+  const visibleClips = clips
+    .map((clip, position) => ({ clip, position }))
+    .filter(({ clip }) => clip.name.toLowerCase().includes(normalizedClipSearch));
+
   return (
     <>
       <nav className="match-breadcrumb" aria-label="Breadcrumb">
@@ -775,18 +867,29 @@ function MatchDetailPage({
                     <h2>Game Clips</h2>
                     <p>Drag clips to change their order.</p>
                   </div>
-                  <button type="button" className="btn btn-primary" onClick={() => setShowUploadDialog(true)}>
-                    Add Footage
-                  </button>
+                  <div className="footage-collection-tools">
+                    <input
+                      type="search"
+                      className="text-input footage-search-input"
+                      aria-label="Search clips by name"
+                      placeholder="Search clips by name"
+                      value={clipSearch}
+                      onChange={(event) => setClipSearch(event.target.value)}
+                    />
+                    <button type="button" className="btn btn-primary" onClick={() => setShowUploadDialog(true)}>
+                      Add Footage
+                    </button>
+                  </div>
                 </div>
                 <div className="footage-clip-list">
-                  {clips.map((clip, position) => (
+                  {visibleClips.map(({ clip, position }) => (
                     <FootageClipCard
                       key={clip.id}
                       clip={clip}
                       position={position}
                       isDragging={draggedClipId === clip.id}
                       isDropTarget={dropTargetId === clip.id && draggedClipId !== clip.id}
+                      onPlay={setPlayingClip}
                       onDragStart={handleClipDragStart}
                       onDragOver={handleClipDragOver}
                       onDragLeave={(event, clipId) => {
@@ -802,6 +905,11 @@ function MatchDetailPage({
                     />
                   ))}
                 </div>
+                {visibleClips.length === 0 && (
+                  <p className="footage-search-empty" role="status">
+                    No clips match “{clipSearch.trim()}”.
+                  </p>
+                )}
               </div>
             )}
             {clipStatus === 'ready' && clips.length === 0 && (
@@ -818,6 +926,13 @@ function MatchDetailPage({
             <FootageUploadDialog
               onClose={() => setShowUploadDialog(false)}
               onAdd={handleAddFootage}
+            />
+          )}
+          {playingClip && (
+            <FootagePlayerDialog
+              key={playingClip.id}
+              clip={playingClip}
+              onClose={() => setPlayingClip(null)}
             />
           )}
         </>
