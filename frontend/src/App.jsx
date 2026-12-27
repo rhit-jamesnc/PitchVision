@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import LandingPage from './components/LandingPage.jsx';
 
 const NAV_ITEMS = [
   { id: 'home', label: 'Home' },
@@ -7,7 +8,19 @@ const NAV_ITEMS = [
 ];
 
 export default function App() {
+  const [signedIn, setSignedIn] = useState(false);
   const [page, setPage] = useState('home');
+
+  if (!signedIn) {
+    return (
+      <LandingPage
+        onEnterApp={() => {
+          setPage('home');
+          setSignedIn(true);
+        }}
+      />
+    );
+  }
 
   return (
     <div className="app-shell">
@@ -39,9 +52,18 @@ export default function App() {
           ))}
         </nav>
 
-        <div className="profile-chip" aria-label="Signed-in account">
-          <span className="avatar" aria-hidden="true">U</span>
-          <span className="profile-name">Account</span>
+        <div className="auth-actions">
+          <div className="profile-chip" aria-label="Signed-in account">
+            <span className="avatar" aria-hidden="true">U</span>
+            <span className="profile-name">Account</span>
+          </div>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => setSignedIn(false)}
+          >
+            Log out
+          </button>
         </div>
       </header>
 
