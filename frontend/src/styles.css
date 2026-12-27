@@ -786,6 +786,13 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+.match-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-shrink: 0;
+}
+
 .score-separator {
   color: var(--muted);
   font-weight: 400;
@@ -1261,6 +1268,11 @@ body {
 
   .match-card {
     padding: 16px;
+    flex-wrap: wrap;
+  }
+
+  .match-card-actions {
+    margin-left: auto;
   }
 
   .summary-goal-card {

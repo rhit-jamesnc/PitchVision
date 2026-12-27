@@ -57,16 +57,18 @@ function formatMatchDateTime(dateTime) {
   })}`;
 }
 
-function MatchForm({ onCancel, onSave }) {
-  const [opponent, setOpponent] = useState('');
-  const [teamScore, setTeamScore] = useState('');
-  const [opponentScore, setOpponentScore] = useState('');
-  const [date, setDate] = useState(getLocalDateValue);
-  const [time, setTime] = useState('');
-  const [competition, setCompetition] = useState('');
-  const [location, setLocation] = useState('');
-  const [teamColor, setTeamColor] = useState('#b80000');
-  const [opponentColor, setOpponentColor] = useState('#1d4ed8');
+function MatchForm({ initialMatch, onCancel, onSave }) {
+  const [opponent, setOpponent] = useState(() => initialMatch?.opponent ?? '');
+  const [teamScore, setTeamScore] = useState(() => String(initialMatch?.teamScore ?? ''));
+  const [opponentScore, setOpponentScore] = useState(() => String(initialMatch?.opponentScore ?? ''));
+  const [date, setDate] = useState(() => (
+    initialMatch ? initialMatch.dateTime.split('T')[0] : getLocalDateValue()
+  ));
+  const [time, setTime] = useState(() => initialMatch?.dateTime.split('T')[1] ?? '');
+  const [competition, setCompetition] = useState(() => initialMatch?.competition ?? '');
+  const [location, setLocation] = useState(() => initialMatch?.location ?? '');
+  const [teamColor, setTeamColor] = useState(() => initialMatch?.teamColor ?? '#b80000');
+  const [opponentColor, setOpponentColor] = useState(() => initialMatch?.opponentColor ?? '#1d4ed8');
   const [touched, setTouched] = useState({});
   const [submitted, setSubmitted] = useState(false);
   const [saveError, setSaveError] = useState('');
@@ -97,7 +99,7 @@ function MatchForm({ onCancel, onSave }) {
     if (Object.keys(errors).length > 0) return;
 
     const saved = onSave({
-      id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      id: initialMatch?.id ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`,
       opponent: opponent.trim(),
       teamScore: Number(teamScore),
       opponentScore: Number(opponentScore),
@@ -114,7 +116,7 @@ function MatchForm({ onCancel, onSave }) {
     <section className="match-form-card" aria-labelledby="match-form-title">
       <div className="match-form-heading">
         <div>
-          <h2 id="match-form-title">New Match</h2>
+          <h2 id="match-form-title">{initialMatch ? 'Edit Match Details' : 'New Match'}</h2>
           <p>Save the match details now. You can add footage later.</p>
         </div>
       </div>
@@ -274,14 +276,16 @@ function MatchForm({ onCancel, onSave }) {
         {saveError && <p className="field-error" role="alert">{saveError}</p>}
         <div className="match-form-actions">
           <button type="button" className="btn btn-secondary" onClick={onCancel}>Cancel</button>
-          <button type="submit" className="btn btn-primary">Create Match</button>
+          <button type="submit" className="btn btn-primary">
+            {initialMatch ? 'Save Changes' : 'Create Match'}
+          </button>
         </div>
       </form>
     </section>
   );
 }
 
-function MatchList({ matches }) {
+function MatchList({ matches, onEdit }) {
   return (
     <section className="match-list" aria-label="Your matches">
       {matches.map((match) => (
@@ -306,10 +310,22 @@ function MatchList({ matches }) {
               </span>
             </div>
           </div>
-          <div className="match-score" aria-label={`Final score: ${match.teamScore} to ${match.opponentScore}`}>
-            <span>{match.teamScore}</span>
-            <span className="score-separator">-</span>
-            <span>{match.opponentScore}</span>
+          <div className="match-card-actions">
+            <div className="match-score" aria-label={`Final score: ${match.teamScore} to ${match.opponentScore}`}>
+              <span>{match.teamScore}</span>
+              <span className="score-separator">-</span>
+              <span>{match.opponentScore}</span>
+            </div>
+            {onEdit && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                aria-label={`Edit ${match.opponent} match details`}
+                onClick={() => onEdit(match)}
+              >
+                Edit
+              </button>
+            )}
           </div>
         </article>
       ))}
@@ -324,6 +340,7 @@ export default function App() {
   const [matchesLoaded, setMatchesLoaded] = useState(false);
   const [matchesError, setMatchesError] = useState('');
   const [showMatchForm, setShowMatchForm] = useState(false);
+  const [editingMatchId, setEditingMatchId] = useState(null);
 
   const navigate = useCallback((to, { replace = false } = {}) => {
     const nextPath = normalizePath(to);
@@ -381,12 +398,16 @@ export default function App() {
   }, []);
 
   const saveMatch = useCallback((match) => {
-    const updatedMatches = [match, ...matches];
+    const isExistingMatch = matches.some((existingMatch) => existingMatch.id === match.id);
+    const updatedMatches = isExistingMatch
+      ? matches.map((existingMatch) => existingMatch.id === match.id ? match : existingMatch)
+      : [match, ...matches];
     try {
       window.localStorage.setItem(MATCHES_STORAGE_KEY, JSON.stringify(updatedMatches));
       setMatches(updatedMatches);
       setMatchesError('');
       setShowMatchForm(false);
+      setEditingMatchId(null);
       return true;
     } catch (error) {
       setMatchesError('This match could not be saved in this browser. Check available storage and try again.');
@@ -461,6 +482,7 @@ export default function App() {
   const wins = matches.filter((match) => match.teamScore > match.opponentScore).length;
   const draws = matches.filter((match) => match.teamScore === match.opponentScore).length;
   const losses = matches.filter((match) => match.teamScore < match.opponentScore).length;
+  const matchesForList = matches.filter((match) => match.id !== editingMatchId);
 
   return (
     <div className="app-shell">
@@ -582,6 +604,7 @@ export default function App() {
                     type="button"
                     className="btn btn-primary"
                     onClick={() => {
+                      setEditingMatchId(null);
                       setShowMatchForm(true);
                       navigate('/matches');
                     }}
@@ -607,7 +630,10 @@ export default function App() {
                 <button
                   type="button"
                   className="btn btn-primary"
-                  onClick={() => setShowMatchForm(true)}
+                  onClick={() => {
+                    setEditingMatchId(null);
+                    setShowMatchForm(true);
+                  }}
                 >
                   + New Match
                 </button>
@@ -617,14 +643,27 @@ export default function App() {
             {matchesError && <p className="storage-error" role="alert">{matchesError}</p>}
             {showMatchForm && (
               <MatchForm
-                onCancel={() => setShowMatchForm(false)}
+                key={editingMatchId ?? 'new'}
+                initialMatch={matches.find((match) => match.id === editingMatchId)}
+                onCancel={() => {
+                  setShowMatchForm(false);
+                  setEditingMatchId(null);
+                }}
                 onSave={saveMatch}
               />
             )}
             {!matchesLoaded && <p className="subtitle">Loading matches…</p>}
-            {matchesLoaded && matches.length > 0
-              ? <MatchList matches={matches} />
-              : matchesLoaded && !showMatchForm && (
+            {matchesLoaded && matchesForList.length > 0
+              ? (
+                <MatchList
+                  matches={matchesForList}
+                  onEdit={(match) => {
+                    setEditingMatchId(match.id);
+                    setShowMatchForm(true);
+                  }}
+                />
+              )
+              : matchesLoaded && matches.length === 0 && !showMatchForm && (
                 <section className="empty-state" aria-label="No matches yet">
                   <div className="empty-card">
                     <h2>No matches yet</h2>
