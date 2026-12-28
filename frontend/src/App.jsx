@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import LandingPage from './components/LandingPage/LandingPage.jsx';
-import SignUpPage from './components/SignUpPage/SignUpPage.jsx';
-import LoginPage from './components/LoginPage/LoginPage.jsx';
-import NotFoundPage from './components/NotFoundPage/NotFoundPage.jsx';
+import LandingPage from './components/LandingPage.jsx';
+import SignUpPage from './components/SignUpPage.jsx';
+import LoginPage from './components/LoginPage.jsx';
+import NotFoundPage from './components/NotFoundPage.jsx';
 import {
   addFootageClip,
   createFootageThumbnail,
